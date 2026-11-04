@@ -1,0 +1,48 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+  kafka:
+    consumer:
+      group-id: cce-intelligence-service-test
+      auto-offset-reset: earliest
+      properties:
+        spring.json.trusted.packages: org.openphc.cce.intelligence.kafka.model
+    producer:
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+server:
+  port: 0
+
+cce:
+  kafka:
+    topics:
+      intelligence-triggers: intelligence-triggers-test
+      dead-letter: intelligence-triggers-test.DLT
+  intelligence:
+    webhook:
+      connect-timeout-ms: 2000
+      read-timeout-ms: 5000
+      retry-attempts: 3
+      retry-interval-ms: 100
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+
+# RI-63 ops alerting: the tier recipients/thresholds are required (TierConfig fails startup
+# without them). Dummy values so the context loads; the engine is switched off for this profile.
+ALERT_EMAIL_TIER1: tier1@example.org
+ALERT_NAME_TIER1: Tier One
+ALERT_EMAIL_TIER2: tier2@example.org
+ALERT_NAME_TIER2: Tier Two
+ALERT_EMAIL_TIER3: tier3@example.org
+ALERT_NAME_TIER3: Tier Three
+CCE_OPSALERT_TIER1_THRESHOLD_MINUTES: 60
+CCE_OPSALERT_TIER2_THRESHOLD_MINUTES: 120
+CCE_OPSALERT_TIER3_THRESHOLD_MINUTES: 180
+CCE_OPSALERT_NOTIFICATIONS_ENABLED: false

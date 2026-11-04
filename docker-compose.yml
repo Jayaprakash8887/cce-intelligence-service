@@ -37,6 +37,8 @@ services:
       DB_NAME: ${DB_NAME:-ccedb}
       DB_USERNAME: ${DB_USERNAME:-cce_user}
       DB_PASSWORD: ${DB_PASSWORD:-cce_pass}
+      # 2.0 delivery pipeline — Kafka trigger consumer
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-cce-kafka:9092}
       SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-smtp.gmail.com}
       SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME}

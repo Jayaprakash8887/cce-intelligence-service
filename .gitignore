@@ -11,7 +11,6 @@
 .mtj.tmp/
 
 # Package Files #
-*.jar
 *.war
 *.nar
 *.ear
@@ -19,7 +18,7 @@
 *.tar.gz
 *.rar
 
-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
+# virtual machine crash logs
 hs_err_pid*
 replay_pid*
 
@@ -39,3 +38,10 @@ src/main/resources/application-local.yml
 
 # Local secrets for docker-compose — copy .env.example -> .env and fill in real values.
 .env
+out/
+bin/
+
+# Project
+artifacts/
+.github/java-upgrade/
+target/

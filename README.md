@@ -1,16 +1,101 @@
-# cce-intelligence-service
+# CCE Intelligence Service
 
-This branch (`demo-rw`) hosts a minimal, standalone build of `cce-intelligence-service` scoped to one capability: **RI-63, the operational notification engine**. It does not include the clinical FHIR/webhook delivery pipeline present on the `demo` branch — this deployment's `intelligence-service` is, for now, purely the ops-alerting engine described here.
+The **delivery engine** of the CCE platform. Consumes **self-contained** intelligence trigger events from the Compliance Service via Kafka, builds **FHIR R4-compliant payloads** (`CommunicationRequest` / `Task` / `ServiceRequest` passthrough), resolves routing via **destination-adaptor mappings**, and delivers actions to registered **Receiver Adaptors** via webhook.
 
-## Docs
+> The Compliance Service evaluates *when* and *what* to act on, resolving all metadata into a self-contained trigger event. This service handles *where* (destination-based routing) and *how* (FHIR payload + webhook delivery) — with **zero Compliance table reads** on the hot path.
 
-- [architecture-overview.md](docs/architecture-overview.md) — what this service is, why it's shaped this way, the core abstractions
-- [flow-diagrams.md](docs/flow-diagrams.md) — the escalation flow, incident lifecycle, and concurrency-safety diagrams
-- [data-dictionary.md](docs/data-dictionary.md) — every table and column this service reads or owns, and why
-- [api-reference.md](docs/api-reference.md) — the extension-point interfaces (how to add a new alert type or channel), plus the observability surface (Actuator, metrics)
-- [developer-setup.md](docs/developer-setup.md) — running this locally, running the tests, seeing all 3 escalation tiers fire without waiting real hours
-- [deployment-guide.md](docs/deployment-guide.md) — environment variables, infra dependencies, HPA/concurrency implications, what needs adding in `deploy-scripts`
+## Architecture
 
-## One-paragraph summary
+```
+Compliance Service → Kafka → Intelligence Consumer → Intelligence Engine
+  → Build FHIR Payload from trigger event (CommunicationRequest / Task / ServiceRequest passthrough)
+  → Resolve Destination → Receiver Adaptor (via destination_adaptor_mapping)
+  → Webhook Delivery → Receiver Adaptor
+```
 
-A generic scheduled evaluator watches whether CCE is still receiving data (`inbound_event_log.received_at`, collector-service's own table, same shared Postgres this service already runs against). A tracker table (`notification_tracker`) owns exactly how far an incident has escalated — never repeating a tier, never sending after the final tier, resetting cleanly on recovery — and a pluggable dispatcher sends the email. RI-63's ingestion-gap alert is the first thing plugged into this; the design exists so the next alert type and the next channel (WhatsApp, SMS) reuse the same engine instead of a rebuild.
+## Tech Stack
+
+| Concern | Technology |
+|---------|------------|
+| Language | Java 21 (LTS) |
+| Framework | Spring Boot 3.4.x |
+| Build | Gradle 8.x |
+| Database | PostgreSQL 16+ (shared `ccedb`) |
+| Messaging | Apache Kafka 3.7+ (KRaft) |
+| HTTP Client | Spring WebClient |
+| Observability | Micrometer + Prometheus |
+
+## Quick Start
+
+```bash
+# Prerequisites: JDK 21+, Docker (for PostgreSQL + Kafka)
+docker compose up -d
+./gradlew bootRun
+```
+
+Health check: `http://localhost:8085/actuator/health`
+
+## Database
+
+The service owns 4 tables (zero read-only Compliance dependencies at runtime):
+
+| Table | Owner | Purpose |
+|-------|-------|--------|
+| `intelligence_delivery` | Intelligence | Delivery lifecycle per (intelligence_event × adaptor) |
+| `receiver_adaptor` | Intelligence | Registered webhook endpoints |
+| `destination_adaptor_mapping` | Intelligence | 1:1 routing map (destination → adaptor) |
+| `intelligence_delivery_audit_log` | Intelligence | Audit trail |
+
+## Kafka Topics
+
+| Topic | Direction | Purpose |
+|-------|-----------|---------|
+| `cce.intelligence.triggers` | Inbound | Trigger events from Compliance Service |
+| `cce.intelligence.triggers.dlq` | Outbound | Dead-letter queue for failed processing |
+
+## REST API
+
+All requests arrive via the **CCE Gateway Service** (pre-authenticated).
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/v1/intelligence-deliveries` | List intelligence deliveries (filtered, paginated) |
+| `GET` | `/v1/intelligence-deliveries/{id}` | Get intelligence delivery by ID |
+| `GET` | `/v1/intelligence-deliveries/{id}/audit` | Get delivery audit trail |
+| `POST` | `/v1/intelligence-deliveries/{id}/cancel` | Cancel a intelligence delivery |
+| `GET` | `/v1/receiver-adaptors` | List receiver adaptors (optional `?status=` filter) |
+| `GET` | `/v1/receiver-adaptors/{id}` | Get receiver adaptor by ID |
+| `POST` | `/v1/receiver-adaptors` | Register a receiver adaptor |
+| `PUT` | `/v1/receiver-adaptors/{id}` | Update a receiver adaptor |
+| `DELETE` | `/v1/receiver-adaptors/{id}` | Delete a receiver adaptor |
+| `GET` | `/v1/destination-adaptor-mappings` | List destination-adaptor mappings |
+| `GET` | `/v1/destination-adaptor-mappings/{id}` | Get mapping by ID |
+| `POST` | `/v1/destination-adaptor-mappings` | Create a destination-adaptor mapping |
+| `PUT` | `/v1/destination-adaptor-mappings/{id}` | Update mapping status |
+| `DELETE` | `/v1/destination-adaptor-mappings/{id}` | Delete a mapping |
+
+## Project Structure
+
+44 source files across 10 packages. Key components:
+
+- **`engine/IntelligenceEngine`** — Core orchestrator (trigger → payload → route → deliver)
+- **`engine/FhirPayloadBuilder`** — Builds FHIR CommunicationRequest or Task; passes through original payload for ServiceRequest actions
+- **`engine/DestinationRouter`** — Resolves destination → Receiver Adaptor via `destination_adaptor_mapping`
+- **`engine/ActionDispatcher`** — Three-phase transactional webhook delivery
+- **`webhook/WebhookDeliveryClient`** — WebClient-based HTTP delivery with retry, HMAC signing, and per-adaptor config
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [Architecture Overview](docs/architecture-overview.md) | System context, pipeline, FHIR payloads, routing model |
+| [Flow Diagrams](docs/flow-diagrams.md) | Mermaid diagrams for all processing flows |
+| [API Reference](docs/api-reference.md) | REST API endpoints and request/response schemas |
+| [Data Dictionary](docs/data-dictionary.md) | Database schema and entity relationships |
+| [Kafka Events](docs/kafka-events.md) | Kafka topic contracts and event schemas |
+| [Developer Setup](docs/developer-setup.md) | Local development environment setup |
+## Operational alerting (RI-63)
+
+This service also runs the RI-63 operational notification engine. A generic scheduled evaluator watches whether CCE is still receiving data (`inbound_event_log.received_at`, collector-service's own table in the same shared Postgres). A tracker table (`notification_tracker`) owns exactly how far an incident has escalated — never repeating a tier, never sending after the final tier, resetting cleanly on recovery — and a pluggable dispatcher sends the email. RI-63's ingestion-gap alert is the first alert type; the next alert type and the next channel (WhatsApp, SMS) reuse the same engine.
+
+Configuration (SMTP, tier recipients, thresholds, `cce.opsalert.notifications-enabled` kill switch) is documented in [api-reference.md](docs/api-reference.md) and [deployment-guide.md](docs/deployment-guide.md). Flyway migrations: `V1__notification_tracker.sql` (RI-63), `V2__intelligence_schema.sql` (2.0 delivery pipeline), tracked in `flyway_schema_history_intelligence`.

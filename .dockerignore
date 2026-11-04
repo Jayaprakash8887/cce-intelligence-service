@@ -23,3 +23,6 @@ artifacts/
 # docs/developer-setup.md: "Never commit real SMTP credentials"). Runtime config for a real
 # deployment comes from env vars, not this file.
 src/main/resources/application-local.yml
+.github
+bin
+.dockerignore
