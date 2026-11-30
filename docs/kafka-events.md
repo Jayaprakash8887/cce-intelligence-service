@@ -90,10 +90,10 @@ spring.kafka:
 ### 3.2 Deserialization
 
 ```java
-// Consumer factory uses ErrorHandlingDeserializer wrapping JsonDeserializer
+// Consumer factory uses ErrorHandlingDeserializer wrapping JacksonJsonDeserializer (Jackson 3)
 ConsumerFactory<String, IntelligenceTriggerEvent>
   Key:   StringDeserializer
-  Value: ErrorHandlingDeserializer → JsonDeserializer<IntelligenceTriggerEvent>
+  Value: ErrorHandlingDeserializer → JacksonJsonDeserializer<IntelligenceTriggerEvent>
 
 // Trusted packages
 spring.json.trusted.packages: "*"
@@ -150,7 +150,7 @@ The Compliance Service wraps `IntelligenceTriggerEvent` in a **CloudEvents v1.0*
 | `ce_actionid` | (extension) | `anc-visit-2` |
 | `content-type` | `datacontenttype` | `application/json` |
 
-The **Kafka record value** is the `IntelligenceTriggerEvent` JSON payload (the `data` portion of the CloudEvents envelope) — not the full CloudEvents JSON wrapper. Spring Kafka's `JsonDeserializer` with `spring.json.value.default.type` deserializes the value directly into `IntelligenceTriggerEvent`, ignoring CloudEvents headers. The `ErrorHandlingDeserializer` wraps deserialization failures gracefully.
+The **Kafka record value** is the `IntelligenceTriggerEvent` JSON payload (the `data` portion of the CloudEvents envelope) — not the full CloudEvents JSON wrapper. Spring Kafka's `JacksonJsonDeserializer` with `spring.json.value.default.type` deserializes the value directly into `IntelligenceTriggerEvent`, ignoring CloudEvents headers. The `ErrorHandlingDeserializer` wraps deserialization failures gracefully.
 
 > **Implementation note:** The consumer uses `spring.json.value.default.type=org.openphc.cce.intelligence.kafka.model.IntelligenceTriggerEvent` to force target type resolution, overriding any `__TypeId__` header from the producer. Combined with `spring.json.trusted.packages=*`, this ensures deserialization succeeds even though the Compliance producer serializes from `org.openphc.cce.compliance.kafka.model.IntelligenceTriggerEvent`.
 

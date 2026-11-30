@@ -104,32 +104,33 @@ sequenceDiagram
 | Concern | Technology | Version |
 |---------|------------|---------|
 | Language | Java | 21 (LTS) |
-| Framework | Spring Boot | 3.4.x |
-| Build tool | Gradle | 8.x |
+| Framework | Spring Boot | 4.0.x |
+| Build tool | Gradle | 9.x |
 | Database | PostgreSQL | 16+ (shared `ccedb` database) |
 | Message broker | Apache Kafka | 3.7+ (KRaft mode) |
-| DB access | Spring Data JPA + Hibernate | (Spring Boot managed) |
+| DB access | Spring Data JPA + Hibernate 7.2 | (Spring Boot managed) |
 | DB migration | Flyway | (Spring Boot managed) |
 | Connection pool | HikariCP | (Spring Boot default) |
 | Expression evaluation | ~~Apache Johnzon JsonLogic~~ | ~~2.0.2~~ | *Removed — evaluation handled by Compliance Service* |
 | HTTP client | Spring WebClient (reactive, non-blocking) | (Spring Boot managed) |
 | Observability | Micrometer + Prometheus | (Spring Boot managed) |
-| Testing | JUnit 5, MockMvc, MockWebServer, H2 | |
+| JSON | Jackson 3 (`tools.jackson`), with Jackson 2's defaults so the JSON looks the same | (Spring Boot managed) |
+| Testing | JUnit 6, MockMvc, MockWebServer, H2 | |
 
 ### Key Gradle Dependencies
 
 ```groovy
 // Spring Boot starters
-implementation 'org.springframework.boot:spring-boot-starter-web'
+implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 implementation 'org.springframework.boot:spring-boot-starter-actuator'
 implementation 'org.springframework.boot:spring-boot-starter-validation'
 implementation 'org.springframework.boot:spring-boot-starter-webflux'  // WebClient for webhook delivery
-implementation 'org.springframework.kafka:spring-kafka'
+implementation 'org.springframework.boot:spring-boot-starter-kafka'
 
 // Database
 runtimeOnly 'org.postgresql:postgresql'
-implementation 'org.flywaydb:flyway-core'
+implementation 'org.springframework.boot:spring-boot-starter-flyway'
 implementation 'org.flywaydb:flyway-database-postgresql'
 
 // Expression evaluation — removed (evaluation handled by Compliance Service)
@@ -140,7 +141,8 @@ implementation 'io.micrometer:micrometer-registry-prometheus'
 
 // Testing
 testImplementation 'org.springframework.boot:spring-boot-starter-test'
-testImplementation 'org.springframework.kafka:spring-kafka-test'
+testImplementation 'org.springframework.boot:spring-boot-starter-kafka-test'
+testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'   // @WebMvcTest
 testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'  // Mock webhook endpoints
 testImplementation 'com.h2database:h2'                         // In-memory DB for integration tests
 testImplementation 'org.awaitility:awaitility'                 // Async test assertions

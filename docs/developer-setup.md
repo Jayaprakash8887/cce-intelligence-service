@@ -5,7 +5,7 @@
 | Tool | Version | Required | Purpose |
 |---|---|---|---|
 | **Java JDK** | 21 LTS | Yes | Build and runtime |
-| **Gradle** | 8.x | Yes | Build tool (via wrapper) |
+| **Gradle** | 9.x | Yes | Build tool (via wrapper) |
 | **Docker** | 24+ | Recommended | Run PostgreSQL, Kafka locally |
 | **Docker Compose** | 2.x | Recommended | Orchestrate infrastructure |
 | **PostgreSQL** | 16+ | Yes | Primary database |
@@ -290,8 +290,10 @@ Stage 2: Runtime (eclipse-temurin:21-jre-alpine)
 
 | Dependency | Purpose |
 |---|---|
-| `spring-boot-starter-test` | JUnit 5, Mockito, AssertJ |
-| `spring-kafka-test` | Kafka consumer test utilities |
+| `spring-boot-starter-test` | JUnit 6, Mockito, AssertJ |
+| `spring-boot-starter-kafka-test` | Kafka consumer test utilities |
+| `spring-boot-starter-webmvc-test` | `@WebMvcTest` controller tests |
+| `junit-platform-launcher` | Runs JUnit tests under Gradle 9 |
 | `okhttp3:mockwebserver` | Mock webhook endpoints for delivery tests |
 | `h2` | In-memory database for integration tests |
 | `awaitility` | Async test assertion helpers |
