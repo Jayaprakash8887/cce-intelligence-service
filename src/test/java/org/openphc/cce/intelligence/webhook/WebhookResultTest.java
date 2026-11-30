@@ -1,6 +1,6 @@
 package org.openphc.cce.intelligence.webhook;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +39,7 @@ class WebhookResultTest {
         assertThat(json.get("success").asBoolean()).isFalse();
         assertThat(json.get("httpStatus").asInt()).isEqualTo(503);
         assertThat(json.get("attempts").asInt()).isEqualTo(3);
-        assertThat(json.get("errorMessage").asText()).isEqualTo("service unavailable");
+        assertThat(json.get("errorMessage").asString()).isEqualTo("service unavailable");
     }
 
     @Test

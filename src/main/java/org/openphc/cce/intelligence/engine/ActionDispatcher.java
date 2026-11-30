@@ -1,6 +1,6 @@
 package org.openphc.cce.intelligence.engine;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
@@ -101,7 +101,7 @@ public class ActionDispatcher {
                 .increment();
 
         // Phase 2: HTTP call OUTSIDE transaction
-        String endpointUrl = mapping.getReceiverAdaptor().getDefinition().get("address").asText();
+        String endpointUrl = mapping.getReceiverAdaptor().getDefinition().get("address").asString();
         JsonNode adaptorConfig = mapping.getReceiverAdaptor().getConfig();
 
         WebhookResult result = webhookDeliveryClient.deliver(

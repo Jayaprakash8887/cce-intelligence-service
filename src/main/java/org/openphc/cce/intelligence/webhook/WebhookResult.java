@@ -1,8 +1,9 @@
 package org.openphc.cce.intelligence.webhook;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import lombok.Getter;
 
 @Getter
@@ -13,7 +14,7 @@ public class WebhookResult {
     private final String errorMessage;
     private final int attempts;
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
     private WebhookResult(boolean success, int httpStatus, String errorMessage, int attempts) {
         this.success = success;

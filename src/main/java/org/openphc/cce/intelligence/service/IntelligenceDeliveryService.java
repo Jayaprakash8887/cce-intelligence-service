@@ -37,7 +37,7 @@ public class IntelligenceDeliveryService {
     public Page<IntelligenceDelivery> findFiltered(String status, String subject, UUID intelligenceEventId,
                                                     UUID actionDefinitionId, String actionType, String severity,
                                                     String destination, UUID protocolDefinitionId, Pageable pageable) {
-        Specification<IntelligenceDelivery> spec = Specification.where(null);
+        Specification<IntelligenceDelivery> spec = Specification.unrestricted();
 
         if (status != null) {
             IntelligenceDeliveryStatus deliveryStatus = IntelligenceDeliveryStatus.valueOf(status.toUpperCase());

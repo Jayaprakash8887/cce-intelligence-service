@@ -1,15 +1,15 @@
 package org.openphc.cce.intelligence.web;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.*;
 import org.openphc.cce.intelligence.domain.entity.ReceiverAdaptor;
 import org.openphc.cce.intelligence.service.ReceiverAdaptorService;
 import org.openphc.cce.intelligence.web.controller.ReceiverAdaptorController;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -35,7 +35,7 @@ class ReceiverAdaptorApiIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @MockBean
+    @MockitoBean
     private ReceiverAdaptorService adaptorService;
 
     private static final UUID ADAPTOR_ID = UUID.fromString("22222222-2222-2222-2222-222222222221");

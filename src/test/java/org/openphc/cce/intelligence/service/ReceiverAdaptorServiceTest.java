@@ -1,7 +1,8 @@
 package org.openphc.cce.intelligence.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,7 +33,7 @@ class ReceiverAdaptorServiceTest {
 
     @InjectMocks private ReceiverAdaptorService service;
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
 
     private JsonNode validDefinition() {
         return mapper.createObjectNode().put("resourceType", "Endpoint").put("address", "https://x/hook");

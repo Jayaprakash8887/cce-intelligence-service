@@ -1,7 +1,8 @@
 package org.openphc.cce.intelligence.engine;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.intelligence.kafka.model.IntelligenceTriggerEvent;
 
@@ -21,7 +22,7 @@ class FhirPayloadBuilderTest {
             "http://example.org/PlanDefinition/chronic-care|1.0.0";
     private static final String EXT = "http://openphc.org/fhir/StructureDefinition/";
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
     private final FhirPayloadBuilder builder = new FhirPayloadBuilder(objectMapper);
     private final UUID deliveryId = UUID.randomUUID();
 
@@ -64,34 +65,34 @@ class FhirPayloadBuilderTest {
     void communicationRequest_carriesTheActionItsTitleAndWhyItFired() {
         JsonNode resource = builder.buildPayload(overdueTrigger("CommunicationRequest"), deliveryId);
 
-        assertThat(resource.path("resourceType").asText()).isEqualTo("CommunicationRequest");
-        assertThat(resource.path("priority").asText()).isEqualTo("urgent");
-        assertThat(resource.path("payload").get(0).path("contentString").asText())
+        assertThat(resource.path("resourceType").asString()).isEqualTo("CommunicationRequest");
+        assertThat(resource.path("priority").asString()).isEqualTo("urgent");
+        assertThat(resource.path("payload").get(0).path("contentString").asString())
                 .isEqualTo("Follow-up visit overdue: contact the patient");
 
         // reasonCode is 0..* on CommunicationRequest
         assertThat(resource.path("reasonCode").isArray()).isTrue();
         JsonNode reason = resource.path("reasonCode").get(0).path("coding").get(0);
-        assertThat(reason.path("code").asText()).isEqualTo("overdue");
-        assertThat(reason.path("display").asText()).isEqualTo("Overdue");
+        assertThat(reason.path("code").asString()).isEqualTo("overdue");
+        assertThat(reason.path("display").asString()).isEqualTo("Overdue");
 
         // category: the kind of communication the action declares, in the HL7 CodeSystem
         JsonNode category = resource.path("category").get(0).path("coding").get(0);
-        assertThat(category.path("system").asText()).isEqualTo("http://terminology.hl7.org/CodeSystem/communication-category");
-        assertThat(category.path("code").asText()).isEqualTo("reminder");
-        assertThat(category.path("display").asText()).isEqualTo("Reminder");
+        assertThat(category.path("system").asString()).isEqualTo("http://terminology.hl7.org/CodeSystem/communication-category");
+        assertThat(category.path("code").asString()).isEqualTo("reminder");
+        assertThat(category.path("display").asString()).isEqualTo("Reminder");
 
         // subject: a typed logical reference to the patient
-        assertThat(resource.path("subject").path("type").asText()).isEqualTo("Patient");
-        assertThat(resource.path("subject").path("identifier").path("value").asText()).isEqualTo("patient-001");
+        assertThat(resource.path("subject").path("type").asString()).isEqualTo("Patient");
+        assertThat(resource.path("subject").path("identifier").path("value").asString()).isEqualTo("patient-001");
 
         // about: only the protocol, a logical reference (no invalid literal reference). The step and the
         // intelligence action are elements of the PlanDefinition, not resources: they are extensions.
         JsonNode about = resource.path("about");
         assertThat(about).hasSize(1);
         assertThat(about.get(0).has("reference")).isFalse();
-        assertThat(about.get(0).path("type").asText()).isEqualTo("PlanDefinition");
-        assertThat(about.get(0).path("identifier").path("value").asText()).isEqualTo(CANONICAL);
+        assertThat(about.get(0).path("type").asString()).isEqualTo("PlanDefinition");
+        assertThat(about.get(0).path("identifier").path("value").asString()).isEqualTo(CANONICAL);
         assertThat(extensionString(resource, "cce-protocol-step-id")).isEqualTo("follow-up-visit");
         assertThat(extensionString(resource, "cce-intelligence-action-id")).isEqualTo("follow-up-visit-overdue-alert");
         assertThat(extensionString(resource, "cce-destination")).isEqualTo("care-team");
@@ -101,7 +102,7 @@ class FhirPayloadBuilderTest {
         assertThat(resource.path("recipient").get(0)).isEqualTo(resource.path("subject"));
 
         // authoredOn: a FHIR dateTime with seconds and millisecond precision, in UTC
-        assertThat(resource.path("authoredOn").asText())
+        assertThat(resource.path("authoredOn").asString())
                 .matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z");
 
         assertThat(extensionCode(resource, "cce-step-status")).isEqualTo("not-started");
@@ -112,14 +113,14 @@ class FhirPayloadBuilderTest {
     void task_carriesTheSameInTaskShapes() {
         JsonNode resource = builder.buildPayload(overdueTrigger("Task"), deliveryId);
 
-        assertThat(resource.path("resourceType").asText()).isEqualTo("Task");
-        assertThat(resource.path("description").asText()).isEqualTo("Follow-up visit overdue: contact the patient");
+        assertThat(resource.path("resourceType").asString()).isEqualTo("Task");
+        assertThat(resource.path("description").asString()).isEqualTo("Follow-up visit overdue: contact the patient");
         // reasonCode is 0..1 on Task — a single CodeableConcept, not an array
         assertThat(resource.path("reasonCode").isObject()).isTrue();
-        assertThat(resource.path("reasonCode").path("coding").get(0).path("code").asText()).isEqualTo("overdue");
+        assertThat(resource.path("reasonCode").path("coding").get(0).path("code").asString()).isEqualTo("overdue");
         // No focus (an intelligence action is not a resource): the step and the action are extensions
         assertThat(resource.has("focus")).isFalse();
-        assertThat(resource.path("for").path("type").asText()).isEqualTo("Patient");
+        assertThat(resource.path("for").path("type").asString()).isEqualTo("Patient");
         assertThat(extensionString(resource, "cce-protocol-step-id")).isEqualTo("follow-up-visit");
         assertThat(extensionString(resource, "cce-intelligence-action-id")).isEqualTo("follow-up-visit-overdue-alert");
         assertThat(extensionCode(resource, "cce-sla-status")).isEqualTo("overdue");
@@ -129,12 +130,12 @@ class FhirPayloadBuilderTest {
     void sparseTrigger_fallsBackToTheSummary_andOmitsWhatItDoesNotHave() {
         JsonNode communication = builder.buildPayload(sparseTrigger("CommunicationRequest"), deliveryId);
 
-        assertThat(communication.path("payload").get(0).path("contentString").asText())
+        assertThat(communication.path("payload").get(0).path("contentString").asString())
                 .isEqualTo("[LOW] CommunicationRequest for patient patient-001 — step follow-up-visit (" + CANONICAL + ")");
         assertThat(communication.has("reasonCode")).isFalse();
         assertThat(communication.path("about")).hasSize(1);
         // No category declared: a plain notification
-        assertThat(communication.path("category").get(0).path("coding").get(0).path("code").asText())
+        assertThat(communication.path("category").get(0).path("coding").get(0).path("code").asString())
                 .isEqualTo("notification");
         assertThat(extensionString(communication, "cce-intelligence-action-id")).isNull();
 
@@ -179,8 +180,8 @@ class FhirPayloadBuilderTest {
 
     private static String extensionCode(JsonNode resource, String name) {
         for (JsonNode extension : resource.path("extension")) {
-            if ((EXT + name).equals(extension.path("url").asText())) {
-                return extension.path("valueCode").asText();
+            if ((EXT + name).equals(extension.path("url").asString())) {
+                return extension.path("valueCode").asString();
             }
         }
         return null;
@@ -188,8 +189,8 @@ class FhirPayloadBuilderTest {
 
     private static String extensionString(JsonNode resource, String name) {
         for (JsonNode extension : resource.path("extension")) {
-            if ((EXT + name).equals(extension.path("url").asText())) {
-                return extension.path("valueString").asText();
+            if ((EXT + name).equals(extension.path("url").asString())) {
+                return extension.path("valueString").asString();
             }
         }
         return null;
@@ -197,7 +198,7 @@ class FhirPayloadBuilderTest {
 
     private static List<String> extensionUrls(JsonNode resource) {
         List<String> urls = new ArrayList<>();
-        resource.path("extension").forEach(extension -> urls.add(extension.path("url").asText()));
+        resource.path("extension").forEach(extension -> urls.add(extension.path("url").asString()));
         return urls;
     }
 }

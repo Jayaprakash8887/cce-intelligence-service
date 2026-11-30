@@ -1,8 +1,8 @@
 package org.openphc.cce.intelligence;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.*;
 import org.openphc.cce.intelligence.domain.entity.DestinationAdaptorMapping;
 import org.openphc.cce.intelligence.domain.entity.IntelligenceDelivery;
@@ -18,10 +18,10 @@ import org.openphc.cce.intelligence.webhook.WebhookDeliveryClient;
 import org.openphc.cce.intelligence.webhook.WebhookResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
+import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -80,19 +80,19 @@ class IntelligenceEndToEndIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @MockBean
+    @MockitoBean
     private IntelligenceDeliveryRepository deliveryRepository;
 
-    @MockBean
+    @MockitoBean
     private IntelligenceDeliveryAuditLogRepository auditLogRepository;
 
-    @MockBean
+    @MockitoBean
     private DestinationAdaptorMappingRepository mappingRepository;
 
-    @MockBean
+    @MockitoBean
     private ReceiverAdaptorRepository adaptorRepository;
 
-    @MockBean
+    @MockitoBean
     private WebhookDeliveryClient webhookDeliveryClient;
 
     private final List<IntelligenceDelivery> savedDeliveries = new CopyOnWriteArrayList<>();
@@ -169,9 +169,9 @@ class IntelligenceEndToEndIntegrationTest {
         assertThat(countDelivered()).isEqualTo(1);
 
         JsonNode payload = getFirstDelivered().getFhirPayload();
-        assertThat(payload.get("resourceType").asText()).isEqualTo("CommunicationRequest");
-        assertThat(payload.get("status").asText()).isEqualTo("active");
-        assertThat(payload.get("priority").asText()).isEqualTo("urgent");
+        assertThat(payload.get("resourceType").asString()).isEqualTo("CommunicationRequest");
+        assertThat(payload.get("status").asString()).isEqualTo("active");
+        assertThat(payload.get("priority").asString()).isEqualTo("urgent");
     }
 
     @Test
@@ -181,7 +181,7 @@ class IntelligenceEndToEndIntegrationTest {
         consumer.consume(event);
 
         assertThat(countDelivered()).isEqualTo(1);
-        assertThat(getFirstDelivered().getFhirPayload().get("priority").asText()).isEqualTo("asap");
+        assertThat(getFirstDelivered().getFhirPayload().get("priority").asString()).isEqualTo("asap");
     }
 
     @Test
@@ -191,7 +191,7 @@ class IntelligenceEndToEndIntegrationTest {
         consumer.consume(event);
 
         assertThat(countDelivered()).isEqualTo(1);
-        assertThat(getFirstDelivered().getFhirPayload().get("resourceType").asText()).isEqualTo("Task");
+        assertThat(getFirstDelivered().getFhirPayload().get("resourceType").asString()).isEqualTo("Task");
     }
 
     @Test
@@ -263,9 +263,9 @@ class IntelligenceEndToEndIntegrationTest {
         consumer.consume(event);
 
         JsonNode payload = getFirstDelivered().getFhirPayload();
-        assertThat(payload.get("resourceType").asText()).isEqualTo("CommunicationRequest");
+        assertThat(payload.get("resourceType").asString()).isEqualTo("CommunicationRequest");
         assertThat(payload.has("identifier")).isTrue();
-        assertThat(payload.get("status").asText()).isEqualTo("active");
+        assertThat(payload.get("status").asString()).isEqualTo("active");
         assertThat(payload.has("subject")).isTrue();
         assertThat(payload.has("payload")).isTrue();
         assertThat(payload.has("extension")).isTrue();
@@ -273,7 +273,7 @@ class IntelligenceEndToEndIntegrationTest {
         JsonNode extensions = payload.get("extension");
         assertThat(extensions.isArray()).isTrue();
         List<String> extUrls = new ArrayList<>();
-        extensions.forEach(ext -> extUrls.add(ext.get("url").asText()));
+        extensions.forEach(ext -> extUrls.add(ext.get("url").asString()));
         assertThat(extUrls).contains(
                 "http://openphc.org/fhir/StructureDefinition/cce-severity",
                 "http://openphc.org/fhir/StructureDefinition/cce-step-status"
