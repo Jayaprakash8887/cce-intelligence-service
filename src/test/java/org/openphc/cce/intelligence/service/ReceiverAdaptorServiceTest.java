@@ -63,6 +63,22 @@ class ReceiverAdaptorServiceTest {
     }
 
     @Test
+    void create_whenResourceTypeOrAddressIsAnObject_throwsIllegalArgument() {
+        // Jackson 3's asString() throws on an object; the caller must still get the 400, not a 500.
+        JsonNode objectType = mapper.createObjectNode().put("address", "https://x");
+        ((tools.jackson.databind.node.ObjectNode) objectType).putObject("resourceType").put("value", "Endpoint");
+        JsonNode objectAddress = mapper.createObjectNode().put("resourceType", "Endpoint");
+        ((tools.jackson.databind.node.ObjectNode) objectAddress).putObject("address").put("url", "https://x");
+
+        assertThatThrownBy(() -> service.create("a", objectType, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("resourceType");
+        assertThatThrownBy(() -> service.create("a", objectAddress, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("address");
+    }
+
+    @Test
     void create_whenAddressMissing_throws() {
         JsonNode bad = mapper.createObjectNode().put("resourceType", "Endpoint");
 

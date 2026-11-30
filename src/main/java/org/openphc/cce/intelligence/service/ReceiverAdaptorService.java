@@ -74,11 +74,13 @@ public class ReceiverAdaptorService {
         adaptorRepository.delete(adaptor);
     }
 
+    // asString("") rather than asString(): Jackson 3's asString() throws on an object or array, which
+    // would turn a bad definition into a 500 instead of this 400.
     private void validateDefinition(JsonNode definition) {
-        if (definition == null || !definition.has("resourceType") || !"Endpoint".equals(definition.get("resourceType").asString())) {
+        if (definition == null || !definition.has("resourceType") || !"Endpoint".equals(definition.get("resourceType").asString(""))) {
             throw new IllegalArgumentException("definition.resourceType must be 'Endpoint'");
         }
-        if (!definition.has("address") || definition.get("address").isNull() || definition.get("address").asString().isBlank()) {
+        if (!definition.has("address") || definition.get("address").isNull() || definition.get("address").asString("").isBlank()) {
             throw new IllegalArgumentException("definition.address is required");
         }
     }
