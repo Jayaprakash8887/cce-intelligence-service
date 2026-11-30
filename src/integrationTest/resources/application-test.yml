@@ -11,7 +11,7 @@ spring:
       properties:
         spring.json.trusted.packages: org.openphc.cce.intelligence.kafka.model
     producer:
-      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      value-serializer: org.openphc.cce.intelligence.kafka.KafkaJsonSerializer
 
 server:
   port: 0
