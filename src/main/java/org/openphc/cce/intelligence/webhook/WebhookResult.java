@@ -14,7 +14,7 @@ public class WebhookResult {
     private final String errorMessage;
     private final int attempts;
 
-    private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
     private WebhookResult(boolean success, int httpStatus, String errorMessage, int attempts) {
         this.success = success;

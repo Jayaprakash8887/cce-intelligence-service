@@ -33,7 +33,7 @@ class ReceiverAdaptorServiceTest {
 
     @InjectMocks private ReceiverAdaptorService service;
 
-    private final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private final ObjectMapper mapper = JsonMapper.builder().build();
 
     private JsonNode validDefinition() {
         return mapper.createObjectNode().put("resourceType", "Endpoint").put("address", "https://x/hook");

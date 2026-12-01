@@ -12,24 +12,27 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The JSON columns hold delivery payloads, audit details and adaptor settings. A row written before
- * the move to Jackson 3 must read back the same, and a new row must be written in the same shape.
+ * The JSON columns hold delivery payloads, audit details and adaptor settings, all as {@code JsonNode}.
+ * Hibernate reads and writes them with Jackson 3's defaults. A stored row must read back the same.
  */
 class JsonColumnConfigTest {
 
-    private final Jackson3JsonFormatMapper columns = new Jackson3JsonFormatMapper();
+    private final Jackson3JsonFormatMapper columns = configuredMapper();
+
+    private static Jackson3JsonFormatMapper configuredMapper() {
+        Map<String, Object> properties = new HashMap<>();
+        new JsonColumnConfig().jsonColumnsUseJackson3().customize(properties);
+        return (Jackson3JsonFormatMapper) properties.get(MappingSettings.JSON_FORMAT_MAPPER);
+    }
 
     @Test
     void hibernateIsPointedAtTheJackson3Mapper() {
-        Map<String, Object> properties = new HashMap<>();
-
-        new JsonColumnConfig().jsonColumnsUseJackson3().customize(properties);
-
-        assertInstanceOf(Jackson3JsonFormatMapper.class, properties.get(MappingSettings.JSON_FORMAT_MAPPER));
+        assertInstanceOf(Jackson3JsonFormatMapper.class, columns);
     }
 
     @Test
     void aJsonNodeColumnRoundTrips() {
+        // A JsonNode keeps its fields in the order they were stored: Jackson 3 sorts only Java classes.
         String stored = "{\"resourceType\":\"Encounter\",\"count\":2,\"codes\":[\"a\",\"b\"]}";
 
         JsonNode node = columns.fromString(stored, JsonNode.class);
@@ -40,8 +43,8 @@ class JsonColumnConfigTest {
     }
 
     @Test
-    void aPlainColumnKeepsItsFieldOrder() {
-        // Jackson 3 sorts properties alphabetically by default; the stored shape must not change.
+    void aRecordColumnKeepsItsFieldOrder() {
+        // Jackson 3 sorts the fields of a class, but a record keeps the order it declares them in.
         record Row(String zeta, String alpha) {
         }
 

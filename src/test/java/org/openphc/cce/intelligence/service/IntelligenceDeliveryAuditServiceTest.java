@@ -33,7 +33,7 @@ class IntelligenceDeliveryAuditServiceTest {
     @InjectMocks
     private IntelligenceDeliveryAuditService service;
 
-    private final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private final ObjectMapper mapper = JsonMapper.builder().build();
 
     @Test
     void logEvent_savesAuditRowWithSystemActor() {

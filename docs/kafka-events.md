@@ -90,11 +90,10 @@ spring.kafka:
 ### 3.2 Deserialization
 
 ```java
-// Consumer factory uses ErrorHandlingDeserializer wrapping KafkaJsonDeserializer
-// (Spring Kafka's JacksonJsonDeserializer with a mapper that reads the same JSON as Spring Kafka 3)
+// Consumer factory uses ErrorHandlingDeserializer wrapping Spring Kafka's JacksonJsonDeserializer
 ConsumerFactory<String, IntelligenceTriggerEvent>
   Key:   StringDeserializer
-  Value: ErrorHandlingDeserializer → KafkaJsonDeserializer<IntelligenceTriggerEvent>
+  Value: ErrorHandlingDeserializer → JacksonJsonDeserializer<IntelligenceTriggerEvent>
 
 // Trusted packages
 spring.json.trusted.packages: "*"
@@ -151,9 +150,17 @@ The Compliance Service wraps `IntelligenceTriggerEvent` in a **CloudEvents v1.0*
 | `ce_actionid` | (extension) | `anc-visit-2` |
 | `content-type` | `datacontenttype` | `application/json` |
 
-The **Kafka record value** is the `IntelligenceTriggerEvent` JSON payload (the `data` portion of the CloudEvents envelope) — not the full CloudEvents JSON wrapper. The `KafkaJsonDeserializer` with `spring.json.value.default.type` deserializes the value directly into `IntelligenceTriggerEvent`, ignoring CloudEvents headers. The `ErrorHandlingDeserializer` wraps deserialization failures gracefully.
+The **Kafka record value** is the `IntelligenceTriggerEvent` JSON payload (the `data` portion of the CloudEvents envelope) — not the full CloudEvents JSON wrapper. Spring Kafka's `JacksonJsonDeserializer` with `spring.json.value.default.type` deserializes the value directly into `IntelligenceTriggerEvent`, ignoring CloudEvents headers. The `ErrorHandlingDeserializer` wraps deserialization failures gracefully.
 
-`KafkaJsonDeserializer` is Spring Kafka's `JacksonJsonDeserializer` with the mapper in `KafkaJson`. That mapper keeps Jackson 2's defaults. So it reads `detectedAt` written as a number (as Spring Kafka 3 wrote it) or as an ISO string. It also ignores fields it does not know. The DLQ producer uses `KafkaJsonSerializer`, so a DLQ message has the same format as before.
+The consumer and the DLQ producer use Spring Kafka's own `JacksonJsonDeserializer` and `JacksonJsonSerializer`, with Jackson 3's defaults. What that means:
+
+- **Reading a trigger event:**
+  - `detectedAt` can be a number (as a producer on Spring Kafka 3 writes it, for example `1775032215.123`) or an ISO string (`"2026-04-01T08:30:15.123Z"`). Both read.
+  - Fields the service does not know are ignored.
+  - Extra content after the JSON object is an error. The message goes to the DLQ.
+- **Writing a DLQ message:**
+  - The fields are sorted A-Z. Before, they were in the order of the class.
+  - `detectedAt` is an ISO string, not a number.
 
 > **Implementation note:** The consumer uses `spring.json.value.default.type=org.openphc.cce.intelligence.kafka.model.IntelligenceTriggerEvent` to force target type resolution, overriding any `__TypeId__` header from the producer. Combined with `spring.json.trusted.packages=*`, this ensures deserialization succeeds even though the Compliance producer serializes from `org.openphc.cce.compliance.kafka.model.IntelligenceTriggerEvent`.
 

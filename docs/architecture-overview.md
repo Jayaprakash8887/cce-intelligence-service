@@ -104,7 +104,7 @@ sequenceDiagram
 | Concern | Technology | Version |
 |---------|------------|---------|
 | Language | Java | 21 (LTS) |
-| Framework | Spring Boot | 4.0.x |
+| Framework | Spring Boot | 4.2.x |
 | Build tool | Gradle | 9.x |
 | Database | PostgreSQL | 16+ (shared `ccedb` database) |
 | Message broker | Apache Kafka | 3.7+ (KRaft mode) |
@@ -114,7 +114,7 @@ sequenceDiagram
 | Expression evaluation | ~~Apache Johnzon JsonLogic~~ | ~~2.0.2~~ | *Removed — evaluation handled by Compliance Service* |
 | HTTP client | Spring WebClient (reactive, non-blocking) | (Spring Boot managed) |
 | Observability | Micrometer + Prometheus | (Spring Boot managed) |
-| JSON | Jackson 3 (`tools.jackson`), with Jackson 2's defaults so the JSON looks the same | (Spring Boot managed) |
+| JSON | Jackson 3 (`tools.jackson`), with Jackson 3's defaults: the fields of a REST response or Kafka message are sorted A-Z; a body with extra content after the JSON is refused as invalid JSON | (Spring Boot managed) |
 | Testing | JUnit 6, MockMvc, MockWebServer, H2 | |
 
 ### Key Gradle Dependencies

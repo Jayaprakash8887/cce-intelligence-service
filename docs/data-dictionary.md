@@ -309,7 +309,7 @@ The delivery mechanism is defined by the FHIR Endpoint `connectionType` in `rece
 
 ## 9. JSONB Column Schemas
 
-The entities map these columns to Jackson 3 `JsonNode` fields. `JsonColumnConfig` tells Hibernate to read and write them with Jackson 3. It keeps Jackson 2's defaults, so stored rows keep the same shape.
+The entities map these columns to Jackson 3 `JsonNode` fields. `JsonColumnConfig` tells Hibernate to read and write them with Jackson 3, with Jackson 3's defaults. A `JsonNode` keeps its fields in the order they were stored, so stored rows keep the same shape.
 
 ### `receiver_adaptor` → `definition`
 

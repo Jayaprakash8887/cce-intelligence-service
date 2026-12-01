@@ -3,6 +3,10 @@
 > **CCE Intelligence Service** — REST API endpoint reference  
 > **Base URL**: `http://localhost:8085` | **Prefix**: `/v1/`  
 > **Authentication**: OAuth 2.0 via CCE Gateway (no direct token validation)
+>
+> **JSON**: the service uses Jackson 3's defaults.
+> - The fields of a response are sorted A-Z. The examples below may show another order. Do not depend on the order.
+> - A request body with extra content after the JSON is not valid JSON, and is refused. For example `{"name":"a"} {}`.
 
 ---
 

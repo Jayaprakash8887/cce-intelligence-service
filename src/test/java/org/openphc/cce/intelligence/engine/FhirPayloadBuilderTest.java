@@ -22,7 +22,7 @@ class FhirPayloadBuilderTest {
             "http://example.org/PlanDefinition/chronic-care|1.0.0";
     private static final String EXT = "http://openphc.org/fhir/StructureDefinition/";
 
-    private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
     private final FhirPayloadBuilder builder = new FhirPayloadBuilder(objectMapper);
     private final UUID deliveryId = UUID.randomUUID();
 
