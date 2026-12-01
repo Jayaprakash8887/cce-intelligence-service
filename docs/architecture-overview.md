@@ -108,7 +108,7 @@ sequenceDiagram
 | Build tool | Gradle | 9.x |
 | Database | PostgreSQL | 16+ (shared `ccedb` database) |
 | Message broker | Apache Kafka | 3.7+ (KRaft mode) |
-| DB access | Spring Data JPA + Hibernate 7.2 | (Spring Boot managed) |
+| DB access | Spring Data JPA + Hibernate 7.4 | (Spring Boot managed) |
 | DB migration | Flyway | (Spring Boot managed) |
 | Connection pool | HikariCP | (Spring Boot default) |
 | Expression evaluation | ~~Apache Johnzon JsonLogic~~ | ~~2.0.2~~ | *Removed — evaluation handled by Compliance Service* |

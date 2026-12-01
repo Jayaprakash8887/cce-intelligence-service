@@ -1,10 +1,10 @@
 package org.openphc.cce.intelligence.config;
 
 import org.hibernate.cfg.MappingSettings;
+import org.hibernate.type.format.jackson.Jackson3JsonFormatMapper;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
-import java.lang.reflect.Type;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,18 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class JsonColumnConfigTest {
 
-    /** Exposes the two protected methods Hibernate calls. */
-    private static final class Columns extends JsonColumnFormatMapper {
-        <T> T read(String json, Type type) {
-            return fromString(json, type);
-        }
-
-        <T> String write(T value, Type type) {
-            return toString(value, type);
-        }
-    }
-
-    private final Columns columns = new Columns();
+    private final Jackson3JsonFormatMapper columns = new Jackson3JsonFormatMapper();
 
     @Test
     void hibernateIsPointedAtTheJackson3Mapper() {
@@ -36,18 +25,18 @@ class JsonColumnConfigTest {
 
         new JsonColumnConfig().jsonColumnsUseJackson3().customize(properties);
 
-        assertInstanceOf(JsonColumnFormatMapper.class, properties.get(MappingSettings.JSON_FORMAT_MAPPER));
+        assertInstanceOf(Jackson3JsonFormatMapper.class, properties.get(MappingSettings.JSON_FORMAT_MAPPER));
     }
 
     @Test
     void aJsonNodeColumnRoundTrips() {
         String stored = "{\"resourceType\":\"Encounter\",\"count\":2,\"codes\":[\"a\",\"b\"]}";
 
-        JsonNode node = columns.read(stored, JsonNode.class);
+        JsonNode node = columns.fromString(stored, JsonNode.class);
 
         assertEquals("Encounter", node.get("resourceType").asString());
         assertEquals(2, node.get("count").asInt());
-        assertEquals(stored, columns.write(node, JsonNode.class));
+        assertEquals(stored, columns.toString(node, JsonNode.class));
     }
 
     @Test
@@ -56,12 +45,12 @@ class JsonColumnConfigTest {
         record Row(String zeta, String alpha) {
         }
 
-        assertEquals("{\"zeta\":\"z\",\"alpha\":\"a\"}", columns.write(new Row("z", "a"), Row.class));
+        assertEquals("{\"zeta\":\"z\",\"alpha\":\"a\"}", columns.toString(new Row("z", "a"), Row.class));
     }
 
     @Test
     void aListColumnRoundTrips() {
-        List<?> list = columns.read("[\"x\",\"y\"]", List.class);
+        List<?> list = columns.fromString("[\"x\",\"y\"]", List.class);
 
         assertEquals(List.of("x", "y"), list);
     }
