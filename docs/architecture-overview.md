@@ -141,9 +141,7 @@ implementation 'io.micrometer:micrometer-registry-prometheus'
 
 // Testing
 testImplementation 'org.springframework.boot:spring-boot-starter-test'
-testImplementation 'org.springframework.boot:spring-boot-starter-kafka-test'
 testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'   // @WebMvcTest
-testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'  // Mock webhook endpoints
 testImplementation 'com.h2database:h2'                         // In-memory DB for integration tests
 testImplementation 'org.awaitility:awaitility'                 // Async test assertions
 testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

@@ -48,7 +48,6 @@ dependencies {
 
     // Testing
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
-    testImplementation 'org.springframework.boot:spring-boot-starter-kafka-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test' // @WebMvcTest
     testImplementation 'com.h2database:h2'
     testImplementation 'org.awaitility:awaitility'

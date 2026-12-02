@@ -291,7 +291,6 @@ Stage 2: Runtime (eclipse-temurin:21-jre-alpine)
 | Dependency | Purpose |
 |---|---|
 | `spring-boot-starter-test` | JUnit 6, Mockito, AssertJ |
-| `spring-boot-starter-kafka-test` | Kafka consumer test utilities |
 | `spring-boot-starter-webmvc-test` | `@WebMvcTest` controller tests |
 | `junit-platform-launcher` | Runs JUnit tests under Gradle 9 |
 | `okhttp3:mockwebserver` | Mock webhook endpoints for delivery tests |
