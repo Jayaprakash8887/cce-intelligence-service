@@ -1,6 +1,7 @@
 package org.openphc.cce.intelligence.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,7 +33,7 @@ class IntelligenceDeliveryAuditServiceTest {
     @InjectMocks
     private IntelligenceDeliveryAuditService service;
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonMapper.builder().build();
 
     @Test
     void logEvent_savesAuditRowWithSystemActor() {

@@ -1,6 +1,6 @@
 package org.openphc.cce.intelligence.kafka.model;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import lombok.*;
 
 import java.time.OffsetDateTime;

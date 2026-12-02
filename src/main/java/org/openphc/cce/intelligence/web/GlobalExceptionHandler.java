@@ -36,7 +36,7 @@ public class GlobalExceptionHandler {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(ErrorResponse.of("CONFLICT", message, request.getRequestURI()));
         }
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
                 .body(ErrorResponse.of("UNPROCESSABLE_ENTITY", message, request.getRequestURI()));
     }
 

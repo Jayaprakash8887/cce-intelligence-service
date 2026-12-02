@@ -1,6 +1,6 @@
 package org.openphc.cce.intelligence.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.intelligence.domain.entity.ReceiverAdaptor;
 import org.openphc.cce.intelligence.domain.repository.DestinationAdaptorMappingRepository;
@@ -74,11 +74,13 @@ public class ReceiverAdaptorService {
         adaptorRepository.delete(adaptor);
     }
 
+    // asString("") rather than asString(): Jackson 3's asString() throws on an object or array, which
+    // would turn a bad definition into a 500 instead of this 400.
     private void validateDefinition(JsonNode definition) {
-        if (definition == null || !definition.has("resourceType") || !"Endpoint".equals(definition.get("resourceType").asText())) {
+        if (definition == null || !definition.has("resourceType") || !"Endpoint".equals(definition.get("resourceType").asString(""))) {
             throw new IllegalArgumentException("definition.resourceType must be 'Endpoint'");
         }
-        if (!definition.has("address") || definition.get("address").isNull() || definition.get("address").asText().isBlank()) {
+        if (!definition.has("address") || definition.get("address").isNull() || definition.get("address").asString("").isBlank()) {
             throw new IllegalArgumentException("definition.address is required");
         }
     }

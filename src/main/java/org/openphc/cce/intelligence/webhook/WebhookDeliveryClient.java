@@ -1,6 +1,6 @@
 package org.openphc.cce.intelligence.webhook;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
@@ -55,20 +55,20 @@ public class WebhookDeliveryClient {
                 // HMAC-SHA256 signature if webhookSecret configured
                 if (adaptorConfig != null && adaptorConfig.has("webhookSecret")
                         && !adaptorConfig.get("webhookSecret").isNull()) {
-                    String secret = adaptorConfig.get("webhookSecret").asText();
+                    String secret = adaptorConfig.get("webhookSecret").asString();
                     String signature = computeHmacSha256(secret, body);
                     request.header("X-CCE-Signature-256", "sha256=" + signature);
                 }
 
                 // Add adaptor auth headers from config
                 if (adaptorConfig != null && adaptorConfig.has("authHeader") && adaptorConfig.has("authValue")) {
-                    String headerName = adaptorConfig.get("authHeader").asText();
-                    String headerValue = adaptorConfig.get("authValue").asText();
+                    String headerName = adaptorConfig.get("authHeader").asString();
+                    String headerValue = adaptorConfig.get("authValue").asString();
                     request.header(headerName, headerValue);
                 }
                 if (adaptorConfig != null && adaptorConfig.has("customHeaders") && adaptorConfig.get("customHeaders").isObject()) {
-                    adaptorConfig.get("customHeaders").fields().forEachRemaining(entry ->
-                            request.header(entry.getKey(), entry.getValue().asText()));
+                    adaptorConfig.get("customHeaders").properties().forEach(entry ->
+                            request.header(entry.getKey(), entry.getValue().asString()));
                 }
 
                 request.bodyValue(body)

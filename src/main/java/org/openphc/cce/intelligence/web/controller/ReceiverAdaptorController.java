@@ -1,7 +1,7 @@
 package org.openphc.cce.intelligence.web.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.intelligence.domain.entity.ReceiverAdaptor;
@@ -83,9 +83,9 @@ public class ReceiverAdaptorController {
 
     private JsonNode maskConfig(JsonNode config) {
         if (config == null || !config.isObject()) return config;
-        ObjectNode masked = config.deepCopy();
+        ObjectNode masked = (ObjectNode) config.deepCopy();
         if (masked.has("authValue")) {
-            String original = masked.get("authValue").asText();
+            String original = masked.get("authValue").asString();
             String maskedValue = original.length() > 6
                     ? original.substring(0, 3) + "***" + original.substring(original.length() - 3)
                     : "***";

@@ -18,8 +18,8 @@ Compliance Service → Kafka → Intelligence Consumer → Intelligence Engine
 | Concern | Technology |
 |---------|------------|
 | Language | Java 21 (LTS) |
-| Framework | Spring Boot 3.4.x |
-| Build | Gradle 8.x |
+| Framework | Spring Boot 4.2.x |
+| Build | Gradle 9.x |
 | Database | PostgreSQL 16+ (shared `ccedb`) |
 | Messaging | Apache Kafka 3.7+ (KRaft) |
 | HTTP Client | Spring WebClient |

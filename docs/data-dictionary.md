@@ -309,6 +309,8 @@ The delivery mechanism is defined by the FHIR Endpoint `connectionType` in `rece
 
 ## 9. JSONB Column Schemas
 
+The entities map these columns to Jackson 3 `JsonNode` fields. Hibernate reads and writes them with its Jackson 3 mapper; it picks that mapper by itself, because the service has no Jackson 2 on its classpath. A `JsonNode` keeps its fields in the order they were stored, so stored rows keep the same shape.
+
 ### `receiver_adaptor` → `definition`
 
 A **FHIR R4 Endpoint** resource describing the adaptor's identity, connection type, supported payload types, and address.

@@ -1,7 +1,8 @@
 package org.openphc.cce.intelligence.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,7 +33,7 @@ class ReceiverAdaptorServiceTest {
 
     @InjectMocks private ReceiverAdaptorService service;
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonMapper.builder().build();
 
     private JsonNode validDefinition() {
         return mapper.createObjectNode().put("resourceType", "Endpoint").put("address", "https://x/hook");
@@ -59,6 +60,22 @@ class ReceiverAdaptorServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("resourceType");
         verify(adaptorRepository, never()).save(any());
+    }
+
+    @Test
+    void create_whenResourceTypeOrAddressIsAnObject_throwsIllegalArgument() {
+        // Jackson 3's asString() throws on an object; the caller must still get the 400, not a 500.
+        JsonNode objectType = mapper.createObjectNode().put("address", "https://x");
+        ((tools.jackson.databind.node.ObjectNode) objectType).putObject("resourceType").put("value", "Endpoint");
+        JsonNode objectAddress = mapper.createObjectNode().put("resourceType", "Endpoint");
+        ((tools.jackson.databind.node.ObjectNode) objectAddress).putObject("address").put("url", "https://x");
+
+        assertThatThrownBy(() -> service.create("a", objectType, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("resourceType");
+        assertThatThrownBy(() -> service.create("a", objectAddress, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("address");
     }
 
     @Test
