@@ -467,6 +467,8 @@ stateDiagram-v2
     PENDING --> CANCELLED : Cancelled via API
     EXECUTING --> DELIVERED : HTTP 2xx received
     EXECUTING --> FAILED : Max retries exceeded or non-retryable error
+    EXECUTING --> FAILED : Abandoned (stale-delivery sweep)
+    PENDING --> FAILED : Abandoned (stale-delivery sweep)
     FAILED --> CANCELLED : Cancelled via API
     DELIVERED --> [*]
     CANCELLED --> [*]
@@ -479,10 +481,11 @@ stateDiagram-v2
 | `PENDING` | `EXECUTING` | Webhook dispatch initiated |
 | `PENDING` | `CANCELLED` | Manual cancellation via REST API |
 | `EXECUTING` | `DELIVERED` | HTTP 2xx response from adaptor |
-| `EXECUTING` | `FAILED` | Non-retryable error (4xx) or max retries exceeded (5xx/timeout) |
+| `EXECUTING` | `FAILED` | Non-retryable error (4xx) or max retries exceeded (5xx/408/429/timeout) |
+| `PENDING` / `EXECUTING` | `FAILED` | Left unfinished longer than `cce.intelligence.delivery.stale-after-minutes` (service stopped or failed mid-delivery); closed by `StaleDeliveryReaper` with `delivery_result.abandoned = true`, not resent |
 | `FAILED` | `CANCELLED` | Manual cancellation via REST API |
 
-Terminal states: `DELIVERED`, `CANCELLED`.
+Terminal states: `DELIVERED`, `CANCELLED` (and `FAILED`, unless cancelled by hand). Nothing stays `PENDING`/`EXECUTING` longer than the stale limit.
 
 ### 6.2 Idempotency
 
@@ -547,8 +550,10 @@ Terminal states: `DELIVERED`, `CANCELLED`.
 | Response | Behavior |
 |---|---|
 | HTTP 2xx | Success → `DELIVERED` |
-| HTTP 4xx | Non-retryable failure → `FAILED` immediately |
-| HTTP 5xx / timeout | Retryable → retry up to `cce.intelligence.webhook.retry-attempts` (default: 3) with fixed delay |
+| HTTP 4xx (except 408, 429) | Non-retryable failure → `FAILED` immediately |
+| HTTP 5xx / 408 / 429 / timeout / connection error | Retryable → up to `cce.intelligence.webhook.retry-attempts` calls in total (default: 3) with fixed delay, then `FAILED` |
+
+Every `FAILED` delivery records the receiver's last status and answer (or the transport error) in `delivery_result`. A delivery whose dispatch never finished (service restart mid-delivery) is closed as `FAILED` by the stale-delivery sweep.
 
 ---
 

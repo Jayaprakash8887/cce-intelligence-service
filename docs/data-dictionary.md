@@ -272,7 +272,7 @@ The `intelligence_event_id` and `action_definition_id` columns on `intelligence_
 | `PENDING` | Intelligence delivery created, not yet dispatched |
 | `EXECUTING` | Dispatch in progress (webhook call active) |
 | `DELIVERED` | Successfully delivered to Receiver Adaptor |
-| `FAILED` | Delivery failed after all retry attempts |
+| `FAILED` | Receiver refused it (4xx, not retried), retries were used up (5xx / no answer), or it was abandoned mid-delivery and closed by the stale-delivery sweep |
 | `CANCELLED` | Manually cancelled via API |
 
 ### ActionType
@@ -444,17 +444,19 @@ The FHIR R4-compliant resource sent to the Receiver Adaptor. Resource type depen
 
 ### `intelligence_delivery` → `delivery_result`
 
+Written when the delivery reaches `DELIVERED` or `FAILED`.
+
 ```json
-{
-  "httpStatus": 200,
-  "responseBody": "{\"status\": \"accepted\"}",
-  "deliveredAt": "2026-03-25T00:00:10Z",
-  "attempts": [
-    { "attempt": 1, "status": 503, "error": "Service Unavailable", "at": "2026-03-25T00:00:06Z" },
-    { "attempt": 2, "status": 200, "at": "2026-03-25T00:00:10Z" }
-  ]
-}
+{ "success": false, "httpStatus": 422, "attempts": 1, "errorMessage": "<the receiver's response body, or the status line when empty; at most 4000 chars>" }
 ```
+
+| Field | Description |
+|---|---|
+| `success` | `true` for `DELIVERED` |
+| `httpStatus` | The receiver's last HTTP status; `0` when there was no answer (timeout, connection refused) or the delivery was never sent |
+| `attempts` | Calls made (also in `attempt_count`) |
+| `errorMessage` | Failures only: the receiver's answer, or the transport error |
+| `abandoned` | `true` when the stale-delivery sweep closed a delivery left `PENDING`/`EXECUTING` (see `cce.intelligence.delivery.*`) |
 
 ### `intelligence_delivery_audit_log` → `details`
 
@@ -475,8 +477,12 @@ Content varies by event type:
 |----------|------|---------|-------------|
 | `cce.intelligence.webhook.connect-timeout-ms` | `int` | `5000` | WebClient connection timeout |
 | `cce.intelligence.webhook.read-timeout-ms` | `int` | `10000` | WebClient read timeout |
-| `cce.intelligence.webhook.retry-attempts` | `int` | `3` | Max delivery retry attempts |
+| `cce.intelligence.webhook.retry-attempts` | `int` | `3` | Calls per delivery in total (at least 1). Only 5xx, 408, 429 and no-answer are retried; any other 4xx fails at once |
 | `cce.intelligence.webhook.retry-interval-ms` | `long` | `2000` | Delay between retries |
+| `cce.intelligence.delivery.stale-sweep-enabled` | `boolean` | `true` | Periodically close deliveries abandoned mid-delivery |
+| `cce.intelligence.delivery.stale-after-minutes` | `int` | `30` | A delivery `PENDING`/`EXECUTING` longer than this is marked `FAILED` (`abandoned: true`), not resent. Keep well above `retry-attempts × (connect + read timeout + retry interval)` |
+| `cce.intelligence.delivery.stale-sweep-interval-ms` | `long` | `300000` | Pause between sweeps |
+| `cce.intelligence.delivery.stale-sweep-batch-size` | `int` | `500` | Most deliveries closed per sweep |
 
 ---
 

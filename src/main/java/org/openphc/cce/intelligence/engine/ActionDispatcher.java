@@ -100,38 +100,48 @@ public class ActionDispatcher {
                 .register(meterRegistry)
                 .increment();
 
-        // Phase 2: HTTP call OUTSIDE transaction
-        String endpointUrl = mapping.getReceiverAdaptor().getDefinition().get("address").asString();
-        JsonNode adaptorConfig = mapping.getReceiverAdaptor().getConfig();
-
-        WebhookResult result = webhookDeliveryClient.deliver(
-                delivery.getFhirPayload(), endpointUrl, deliveryId, event.getIntelligenceEventId(), adaptorConfig);
+        // Phase 2: HTTP call OUTSIDE transaction. The delivery is committed as EXECUTING by now, so
+        // whatever goes wrong here must still end in phase 3 — an exception escaping would leave it
+        // EXECUTING for ever (the engine swallows it and the idempotency guard stops a redelivery).
+        String endpointUrl = null;
+        WebhookResult result;
+        try {
+            endpointUrl = mapping.getReceiverAdaptor().getDefinition().get("address").asString();
+            JsonNode adaptorConfig = mapping.getReceiverAdaptor().getConfig();
+            result = webhookDeliveryClient.deliver(
+                    delivery.getFhirPayload(), endpointUrl, deliveryId, event.getIntelligenceEventId(), adaptorConfig);
+        } catch (RuntimeException e) {
+            log.error("Delivery could not be sent: deliveryId={}, endpoint={}", deliveryId, endpointUrl, e);
+            result = WebhookResult.failure(0, "Delivery could not be sent: " + e, 0);
+        }
+        final String endpoint = endpointUrl;
+        final WebhookResult outcome = result;
 
         // Phase 3: Update delivery with result in transaction
         transactionTemplate.executeWithoutResult(status -> {
             IntelligenceDelivery d = intelligenceDeliveryRepository.findById(deliveryId).orElseThrow();
-            d.setAttemptCount(result.getAttempts());
-            d.setDeliveryResult(result.toJsonNode());
+            d.setAttemptCount(outcome.getAttempts());
+            d.setDeliveryResult(outcome.toJsonNode());
 
-            if (result.isSuccess()) {
+            if (outcome.isSuccess()) {
                 d.setStatus(IntelligenceDeliveryStatus.DELIVERED);
                 d.setDeliveredAt(OffsetDateTime.now());
-                auditService.logEvent(deliveryId, "DELIVERED", result.toJsonNode());
+                auditService.logEvent(deliveryId, "DELIVERED", outcome.toJsonNode());
                 Counter.builder("cce.intelligence.deliveries.delivered")
                         .description("Successful deliveries")
                         .tag("action_type", actionType.name())
                         .register(meterRegistry)
                         .increment();
-                log.info("Delivery successful: deliveryId={}, endpoint={}", deliveryId, endpointUrl);
+                log.info("Delivery successful: deliveryId={}, endpoint={}", deliveryId, endpoint);
             } else {
                 d.setStatus(IntelligenceDeliveryStatus.FAILED);
-                auditService.logEvent(deliveryId, "FAILED", result.toJsonNode());
+                auditService.logEvent(deliveryId, "FAILED", outcome.toJsonNode());
                 Counter.builder("cce.intelligence.deliveries.failed")
                         .description("Failed deliveries")
                         .tag("action_type", actionType.name())
                         .register(meterRegistry)
                         .increment();
-                log.warn("Delivery failed: deliveryId={}, endpoint={}, error={}", deliveryId, endpointUrl, result.getErrorMessage());
+                log.warn("Delivery failed: deliveryId={}, endpoint={}, error={}", deliveryId, endpoint, outcome.getErrorMessage());
             }
 
             intelligenceDeliveryRepository.save(d);

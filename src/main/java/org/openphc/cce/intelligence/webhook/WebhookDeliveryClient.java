@@ -9,6 +9,7 @@ import org.openphc.cce.intelligence.config.IntelligenceProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -30,15 +31,23 @@ public class WebhookDeliveryClient {
     private final IntelligenceProperties properties;
     private final MeterRegistry meterRegistry;
 
+    /** Longest receiver answer kept in {@code delivery_result.errorMessage}. */
+    static final int MAX_RECORDED_BODY_CHARS = 4000;
+
     /**
-     * Delivers a FHIR payload to the webhook endpoint with retry logic.
+     * Delivers a FHIR payload to the webhook endpoint with a bounded retry.
      * Supports per-adaptor overrides for timeout and retries.
      * Computes HMAC-SHA256 signature if webhookSecret is configured.
+     *
+     * <p>Retry policy: a transient failure — HTTP 5xx, 408, 429, or no answer at all (timeout, connection
+     * refused) — is retried up to {@code maxAttempts} calls in total, {@code retryInterval} apart. Any
+     * other answer (4xx) is final and not retried. The result always carries the receiver's status and
+     * its answer (or the transport error), so a failed delivery says why it failed.
      */
     public WebhookResult deliver(JsonNode payload, String endpointUrl, UUID deliveryId,
                                   UUID intelligenceEventId, JsonNode adaptorConfig) {
-        int maxAttempts = resolveMaxAttempts(adaptorConfig);
-        int retryInterval = resolveRetryInterval(adaptorConfig);
+        int maxAttempts = Math.max(1, resolveMaxAttempts(adaptorConfig));
+        int retryInterval = Math.max(0, resolveRetryInterval(adaptorConfig));
         String adaptorName = resolveAdaptorName(endpointUrl);
 
         Timer.Sample timerSample = Timer.start(meterRegistry);
@@ -71,20 +80,22 @@ public class WebhookDeliveryClient {
                             request.header(entry.getKey(), entry.getValue().asString()));
                 }
 
-                request.bodyValue(body)
+                ResponseEntity<String> response = request.bodyValue(body)
                         .retrieve()
-                        .bodyToMono(String.class)
+                        .toEntity(String.class)
                         .block();
+                int status = response != null ? response.getStatusCode().value() : 200;
 
-                return stopTimer(timerSample, adaptorName, WebhookResult.success(200, attempt));
+                return stopTimer(timerSample, adaptorName, WebhookResult.success(status, attempt));
 
             } catch (WebClientResponseException ex) {
                 int status = ex.getStatusCode().value();
+                String answer = describe(ex);
 
-                if (status >= 400 && status < 500) {
+                if (!isRetryable(status)) {
                     log.warn("Non-retryable error from webhook: status={}, url={}, deliveryId={}",
                             status, endpointUrl, deliveryId);
-                    return stopTimer(timerSample, adaptorName, WebhookResult.failure(status, ex.getResponseBodyAsString(), attempt));
+                    return stopTimer(timerSample, adaptorName, WebhookResult.failure(status, answer, attempt));
                 }
 
                 log.warn("Retryable error from webhook: status={}, url={}, attempt={}/{}",
@@ -93,7 +104,7 @@ public class WebhookDeliveryClient {
                 if (attempt < maxAttempts) {
                     sleep(retryInterval);
                 } else {
-                    return stopTimer(timerSample, adaptorName, WebhookResult.failure(status, ex.getResponseBodyAsString(), attempt));
+                    return stopTimer(timerSample, adaptorName, WebhookResult.failure(status, answer, attempt));
                 }
 
             } catch (Exception ex) {
@@ -103,12 +114,32 @@ public class WebhookDeliveryClient {
                 if (attempt < maxAttempts) {
                     sleep(retryInterval);
                 } else {
-                    return stopTimer(timerSample, adaptorName, WebhookResult.failure(0, ex.getMessage(), attempt));
+                    String error = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getName();
+                    return stopTimer(timerSample, adaptorName, WebhookResult.failure(0, truncate(error), attempt));
                 }
             }
         }
 
+        // Unreachable: the loop runs at least once and every last attempt returns.
         return stopTimer(timerSample, adaptorName, WebhookResult.failure(0, "Max attempts exceeded", maxAttempts));
+    }
+
+    /** Whether an HTTP answer may succeed on a later attempt: 5xx, 408 Request Timeout, 429 Too Many Requests. */
+    static boolean isRetryable(int status) {
+        return status >= 500 || status == 408 || status == 429;
+    }
+
+    /** The receiver's answer for the record: its body, or the status line when the body is empty. */
+    private static String describe(WebClientResponseException ex) {
+        String responseBody = ex.getResponseBodyAsString();
+        return truncate(responseBody != null && !responseBody.isBlank() ? responseBody : ex.getMessage());
+    }
+
+    static String truncate(String text) {
+        if (text == null || text.length() <= MAX_RECORDED_BODY_CHARS) {
+            return text;
+        }
+        return text.substring(0, MAX_RECORDED_BODY_CHARS) + "…[truncated]";
     }
 
     private int resolveMaxAttempts(JsonNode adaptorConfig) {
