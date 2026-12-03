@@ -105,11 +105,16 @@ public class StaleDeliveryReaper {
         return true;
     }
 
+    /**
+     * The result of an abandoned delivery. It has no {@code attempts}: calls are only counted when the
+     * dispatch ends, so how many were made before it stopped is unknown.
+     */
     static JsonNode abandonedResult(IntelligenceDelivery d) {
         String message = "Abandoned: left " + d.getStatus() + " since " + d.getUpdatedAt()
                 + " with no outcome recorded (the service stopped or failed mid-delivery). Not resent"
                 + " automatically, as the receiver may already have acted on it.";
-        ObjectNode node = (ObjectNode) WebhookResult.failure(0, message, d.getAttemptCount()).toJsonNode();
+        ObjectNode node = (ObjectNode) WebhookResult.failure(0, message, 0).toJsonNode();
+        node.remove("attempts");
         node.put("abandoned", true);
         return node;
     }

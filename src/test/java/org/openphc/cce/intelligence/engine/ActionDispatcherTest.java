@@ -16,6 +16,7 @@ import org.openphc.cce.intelligence.webhook.WebhookDeliveryClient;
 import org.openphc.cce.intelligence.webhook.WebhookResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashMap;
@@ -40,6 +41,7 @@ class ActionDispatcherTest {
     private IntelligenceDeliveryRepository repository;
     private WebhookDeliveryClient webhookClient;
     private IntelligenceDeliveryAuditService auditService;
+    private SimpleMeterRegistry meterRegistry;
     private ActionDispatcher dispatcher;
     private IntelligenceTriggerEvent event;
     private DestinationAdaptorMapping mapping;
@@ -53,13 +55,14 @@ class ActionDispatcherTest {
             table.put(d.getId(), d);
             return d;
         });
-        when(repository.findById(any())).thenAnswer(inv -> Optional.ofNullable(table.get(inv.<UUID>getArgument(0))));
+        when(repository.findByIdForUpdate(any())).thenAnswer(inv -> Optional.ofNullable(table.get(inv.<UUID>getArgument(0))));
         FhirPayloadBuilder payloadBuilder = mock(FhirPayloadBuilder.class);
         when(payloadBuilder.buildPayload(any(), any())).thenReturn(MAPPER.createObjectNode());
         webhookClient = mock(WebhookDeliveryClient.class);
         auditService = mock(IntelligenceDeliveryAuditService.class);
+        meterRegistry = new SimpleMeterRegistry();
         dispatcher = new ActionDispatcher(repository, payloadBuilder, webhookClient, auditService,
-                new SimpleMeterRegistry(), new TransactionTemplate(mock(PlatformTransactionManager.class)));
+                meterRegistry, new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
         event = IntelligenceTriggerEvent.builder()
                 .intelligenceEventId(UUID.randomUUID()).actionDefinitionId(UUID.randomUUID())
@@ -130,5 +133,47 @@ class ActionDispatcherTest {
         IntelligenceDelivery d = onlyDelivery();
         assertThat(d.getStatus()).isEqualTo(IntelligenceDeliveryStatus.DELIVERED);
         assertThat(d.getDeliveredAt()).isNotNull();
+    }
+
+    /** Makes the receiver answer {@code answer}, after the delivery was closed as {@code closedAs} meanwhile. */
+    private void answerAfterClosed(WebhookResult answer, IntelligenceDeliveryStatus closedAs, JsonNode closedResult) {
+        when(webhookClient.deliver(any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            IntelligenceDelivery d = table.get(inv.<UUID>getArgument(2));
+            d.setStatus(closedAs);
+            d.setDeliveryResult(closedResult);
+            return answer;
+        });
+    }
+
+    @Test
+    @DisplayName("a success that arrives after the delivery was cancelled keeps it CANCELLED, with no audit or counter")
+    void lateSuccessKeepsCancelled() {
+        JsonNode abandoned = MAPPER.createObjectNode().put("abandoned", true);
+        answerAfterClosed(WebhookResult.success(200, 1), IntelligenceDeliveryStatus.CANCELLED, abandoned);
+
+        dispatcher.dispatch(event, mapping);
+
+        IntelligenceDelivery d = onlyDelivery();
+        assertThat(d.getStatus()).isEqualTo(IntelligenceDeliveryStatus.CANCELLED);
+        assertThat(d.getDeliveredAt()).isNull();
+        assertThat(d.getDeliveryResult()).isEqualTo(abandoned);
+        verify(auditService, never()).logEvent(any(), eq("DELIVERED"), any());
+        assertThat(meterRegistry.find("cce.intelligence.deliveries.delivered").counter()).isNull();
+    }
+
+    @Test
+    @DisplayName("a failure that arrives after the sweep closed the delivery keeps the sweep's record, with no second FAILED")
+    void lateFailureKeepsAbandoned() {
+        JsonNode abandoned = MAPPER.createObjectNode().put("abandoned", true);
+        answerAfterClosed(WebhookResult.failure(503, "down", 9), IntelligenceDeliveryStatus.FAILED, abandoned);
+
+        dispatcher.dispatch(event, mapping);
+
+        IntelligenceDelivery d = onlyDelivery();
+        assertThat(d.getStatus()).isEqualTo(IntelligenceDeliveryStatus.FAILED);
+        assertThat(d.getDeliveryResult()).isEqualTo(abandoned);
+        assertThat(d.getAttemptCount()).isZero();
+        verify(auditService, never()).logEvent(any(), eq("FAILED"), any());
+        assertThat(meterRegistry.find("cce.intelligence.deliveries.failed").counter()).isNull();
     }
 }

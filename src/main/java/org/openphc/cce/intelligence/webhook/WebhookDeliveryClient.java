@@ -41,13 +41,15 @@ public class WebhookDeliveryClient {
      *
      * <p>Retry policy: a transient failure — HTTP 5xx, 408, 429, or no answer at all (timeout, connection
      * refused) — is retried up to {@code maxAttempts} calls in total, {@code retryInterval} apart. Any
-     * other answer (4xx) is final and not retried. The result always carries the receiver's status and
-     * its answer (or the transport error), so a failed delivery says why it failed.
+     * other answer that is not 2xx (a 3xx redirect, any other 4xx) is final and not retried. Only a 2xx
+     * is a success; its body is not read. A failure carries the receiver's status and its answer (or the
+     * transport error), so a failed delivery says why it failed.
      */
     public WebhookResult deliver(JsonNode payload, String endpointUrl, UUID deliveryId,
                                   UUID intelligenceEventId, JsonNode adaptorConfig) {
-        int maxAttempts = Math.max(1, resolveMaxAttempts(adaptorConfig));
-        int retryInterval = Math.max(0, resolveRetryInterval(adaptorConfig));
+        RetryPolicy policy = RetryPolicy.forAdaptor(adaptorConfig, properties.getWebhook());
+        int maxAttempts = policy.maxAttempts();
+        int retryInterval = policy.intervalMs();
         String adaptorName = resolveAdaptorName(endpointUrl);
 
         Timer.Sample timerSample = Timer.start(meterRegistry);
@@ -80,13 +82,24 @@ public class WebhookDeliveryClient {
                             request.header(entry.getKey(), entry.getValue().asString()));
                 }
 
-                ResponseEntity<String> response = request.bodyValue(body)
+                // A 4xx/5xx raises WebClientResponseException below. The success body is not read:
+                // a receiver may answer with any amount, and only the status matters.
+                ResponseEntity<Void> response = request.bodyValue(body)
                         .retrieve()
-                        .toEntity(String.class)
+                        .toBodilessEntity()
                         .block();
-                int status = response != null ? response.getStatusCode().value() : 200;
+                if (response == null) {
+                    throw new IllegalStateException("No answer from the receiver");
+                }
+                if (!response.getStatusCode().is2xxSuccessful()) {
+                    log.warn("Non-2xx answer from webhook, not retried: status={}, url={}, deliveryId={}",
+                            response.getStatusCode().value(), endpointUrl, deliveryId);
+                    return stopTimer(timerSample, adaptorName, WebhookResult.failure(
+                            response.getStatusCode().value(), describeNotSuccess(response), attempt));
+                }
 
-                return stopTimer(timerSample, adaptorName, WebhookResult.success(status, attempt));
+                return stopTimer(timerSample, adaptorName,
+                        WebhookResult.success(response.getStatusCode().value(), attempt));
 
             } catch (WebClientResponseException ex) {
                 int status = ex.getStatusCode().value();
@@ -135,31 +148,19 @@ public class WebhookDeliveryClient {
         return truncate(responseBody != null && !responseBody.isBlank() ? responseBody : ex.getMessage());
     }
 
+    /** Why a non-error answer that is not 2xx (in practice a 3xx) failed: redirects are not followed. */
+    private static String describeNotSuccess(ResponseEntity<Void> response) {
+        String message = "Receiver answered " + response.getStatusCode() + ", which is not a 2xx success."
+                + " Redirects are not followed.";
+        String location = response.getHeaders().getFirst(HttpHeaders.LOCATION);
+        return truncate(location != null ? message + " Location: " + location : message);
+    }
+
     static String truncate(String text) {
         if (text == null || text.length() <= MAX_RECORDED_BODY_CHARS) {
             return text;
         }
         return text.substring(0, MAX_RECORDED_BODY_CHARS) + "…[truncated]";
-    }
-
-    private int resolveMaxAttempts(JsonNode adaptorConfig) {
-        if (adaptorConfig != null && adaptorConfig.has("retryOverride")) {
-            JsonNode override = adaptorConfig.get("retryOverride");
-            if (override.has("maxAttempts")) {
-                return override.get("maxAttempts").asInt();
-            }
-        }
-        return properties.getWebhook().getRetryAttempts();
-    }
-
-    private int resolveRetryInterval(JsonNode adaptorConfig) {
-        if (adaptorConfig != null && adaptorConfig.has("retryOverride")) {
-            JsonNode override = adaptorConfig.get("retryOverride");
-            if (override.has("intervalMs")) {
-                return override.get("intervalMs").asInt();
-            }
-        }
-        return properties.getWebhook().getRetryIntervalMs();
     }
 
     private String resolveAdaptorName(String endpointUrl) {

@@ -117,35 +117,57 @@ public class ActionDispatcher {
         final String endpoint = endpointUrl;
         final WebhookResult outcome = result;
 
-        // Phase 3: Update delivery with result in transaction
-        transactionTemplate.executeWithoutResult(status -> {
-            IntelligenceDelivery d = intelligenceDeliveryRepository.findById(deliveryId).orElseThrow();
-            d.setAttemptCount(outcome.getAttempts());
-            d.setDeliveryResult(outcome.toJsonNode());
+        // Phase 3: Record the outcome in transaction
+        transactionTemplate.executeWithoutResult(status -> recordOutcome(deliveryId, actionType, endpoint, outcome));
+    }
 
-            if (outcome.isSuccess()) {
-                d.setStatus(IntelligenceDeliveryStatus.DELIVERED);
-                d.setDeliveredAt(OffsetDateTime.now());
-                auditService.logEvent(deliveryId, "DELIVERED", outcome.toJsonNode());
-                Counter.builder("cce.intelligence.deliveries.delivered")
-                        .description("Successful deliveries")
-                        .tag("action_type", actionType.name())
-                        .register(meterRegistry)
-                        .increment();
-                log.info("Delivery successful: deliveryId={}, endpoint={}", deliveryId, endpoint);
-            } else {
-                d.setStatus(IntelligenceDeliveryStatus.FAILED);
-                auditService.logEvent(deliveryId, "FAILED", outcome.toJsonNode());
-                Counter.builder("cce.intelligence.deliveries.failed")
-                        .description("Failed deliveries")
-                        .tag("action_type", actionType.name())
-                        .register(meterRegistry)
-                        .increment();
-                log.warn("Delivery failed: deliveryId={}, endpoint={}, error={}", deliveryId, endpoint, outcome.getErrorMessage());
-            }
+    /**
+     * Records the receiver's answer on the delivery, if it is still EXECUTING.
+     *
+     * <p>The row is read under a lock, as {@link StaleDeliveryReaper} does. A dispatch that ran longer
+     * than the stale limit may already be closed: marked FAILED (abandoned), and maybe then CANCELLED by
+     * hand. That closed state stays. The late answer is only logged: no audit event, no counter.
+     */
+    private void recordOutcome(UUID deliveryId, ActionType actionType, String endpoint, WebhookResult outcome) {
+        IntelligenceDelivery d = intelligenceDeliveryRepository.findByIdForUpdate(deliveryId).orElseThrow();
+        if (d.getStatus() != IntelligenceDeliveryStatus.EXECUTING) {
+            log.warn("Delivery result arrived after the delivery was closed; keeping it {}: deliveryId={}, endpoint={},"
+                            + " success={}, httpStatus={}, attempts={}",
+                    d.getStatus(), deliveryId, endpoint, outcome.isSuccess(), outcome.getHttpStatus(), outcome.getAttempts());
+            return;
+        }
 
-            intelligenceDeliveryRepository.save(d);
-        });
+        d.setAttemptCount(outcome.getAttempts());
+        d.setDeliveryResult(outcome.toJsonNode());
+        if (outcome.isSuccess()) {
+            markDelivered(d, actionType, endpoint, outcome);
+        } else {
+            markFailed(d, actionType, endpoint, outcome);
+        }
+        intelligenceDeliveryRepository.save(d);
+    }
+
+    private void markDelivered(IntelligenceDelivery d, ActionType actionType, String endpoint, WebhookResult outcome) {
+        d.setStatus(IntelligenceDeliveryStatus.DELIVERED);
+        d.setDeliveredAt(OffsetDateTime.now());
+        auditService.logEvent(d.getId(), "DELIVERED", outcome.toJsonNode());
+        Counter.builder("cce.intelligence.deliveries.delivered")
+                .description("Successful deliveries")
+                .tag("action_type", actionType.name())
+                .register(meterRegistry)
+                .increment();
+        log.info("Delivery successful: deliveryId={}, endpoint={}", d.getId(), endpoint);
+    }
+
+    private void markFailed(IntelligenceDelivery d, ActionType actionType, String endpoint, WebhookResult outcome) {
+        d.setStatus(IntelligenceDeliveryStatus.FAILED);
+        auditService.logEvent(d.getId(), "FAILED", outcome.toJsonNode());
+        Counter.builder("cce.intelligence.deliveries.failed")
+                .description("Failed deliveries")
+                .tag("action_type", actionType.name())
+                .register(meterRegistry)
+                .increment();
+        log.warn("Delivery failed: deliveryId={}, endpoint={}, error={}", d.getId(), endpoint, outcome.getErrorMessage());
     }
 
     private ActionType resolveActionType(IntelligenceTriggerEvent event) {

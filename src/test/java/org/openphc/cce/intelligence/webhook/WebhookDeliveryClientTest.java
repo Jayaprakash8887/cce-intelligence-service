@@ -4,8 +4,11 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openphc.cce.intelligence.config.IntelligenceProperties;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -24,7 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The delivery retry policy: transient failures (5xx, 408, 429, no answer) are retried a bounded number
- * of times; any other 4xx is final at once; every failure records the receiver's answer.
+ * of times; any other answer that is not 2xx (3xx, other 4xx) is final at once; every failure records
+ * the receiver's answer.
  */
 class WebhookDeliveryClientTest {
 
@@ -54,6 +58,10 @@ class WebhookDeliveryClientTest {
     private void answer(HttpStatus status, String body) {
         answers.add(() -> Mono.just(ClientResponse.create(status).header("Content-Type", "application/json")
                 .body(body).build()));
+    }
+
+    private void answer(int status) {
+        answers.add(() -> Mono.just(ClientResponse.create(HttpStatusCode.valueOf(status)).build()));
     }
 
     private WebhookResult deliver(JsonNode adaptorConfig) {
@@ -173,5 +181,46 @@ class WebhookDeliveryClientTest {
         WebhookResult result = deliver(null);
 
         assertThat(result.getErrorMessage().length()).isLessThan(WebhookDeliveryClient.MAX_RECORDED_BODY_CHARS + 20);
+    }
+
+    @Test
+    @DisplayName("a 3xx is not followed and not retried: it fails after one call, with the status and Location")
+    void redirectIsFinalFailure() {
+        answers.add(() -> Mono.just(ClientResponse.create(HttpStatus.FOUND)
+                .header("Location", "https://elsewhere.test/hook").build()));
+
+        WebhookResult result = deliver(null);
+
+        assertThat(calls).hasValue(1);
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getHttpStatus()).isEqualTo(302);
+        assertThat(result.getAttempts()).isEqualTo(1);
+        assertThat(result.getErrorMessage()).contains("302").contains("https://elsewhere.test/hook");
+    }
+
+    @Test
+    @DisplayName("a 2xx with a body larger than the 256 KB codec limit is still delivered: the body is not read")
+    void largeSuccessBodyIsDelivered() {
+        answer(HttpStatus.OK, "x".repeat(300 * 1024));
+
+        WebhookResult result = deliver(null);
+
+        assertThat(calls).hasValue(1);
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.getHttpStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest(name = "{0} fails after exactly one call")
+    @ValueSource(ints = {400, 404, 405, 415, 422})
+    @DisplayName("a 4xx other than 408 and 429 is not retried")
+    void clientErrorIsCalledOnce(int status) {
+        answer(status);
+
+        WebhookResult result = deliver(null);
+
+        assertThat(calls).hasValue(1);
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getHttpStatus()).isEqualTo(status);
+        assertThat(result.getAttempts()).isEqualTo(1);
     }
 }

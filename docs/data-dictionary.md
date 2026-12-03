@@ -195,7 +195,7 @@ Tracks the **delivery lifecycle** of an intelligence action to a specific Receiv
 | `destination` | `VARCHAR` | **NOT NULL** | — | Intelligence destination (e.g., `supervisor`). From trigger event `intelligenceDestination`. |
 | `fhir_payload` | `JSONB` | **NOT NULL** | — | The FHIR R4 resource (CommunicationRequest, Task, or passthrough ServiceRequest payload) sent to the adaptor. See [JSONB: fhir_payload](#intelligence_delivery--fhir_payload). |
 | `delivery_result` | `JSONB` | Yes | — | Delivery response details (HTTP status, error message, attempts). See [JSONB: delivery_result](#intelligence_delivery--delivery_result). |
-| `attempt_count` | `INTEGER` | **NOT NULL** | `0` | Number of delivery attempts made. |
+| `attempt_count` | `INTEGER` | **NOT NULL** | `0` | Number of delivery attempts made. Stays `0` for a delivery closed as abandoned: the count is not known. |
 | `created_at` | `TIMESTAMPTZ` | **NOT NULL** | `now()` | When the intelligence delivery was created. |
 | `updated_at` | `TIMESTAMPTZ` | **NOT NULL** | `now()` | Last status change. |
 | `delivered_at` | `TIMESTAMPTZ` | Yes | — | When the action was successfully delivered. `NULL` if not yet delivered. |
@@ -272,7 +272,7 @@ The `intelligence_event_id` and `action_definition_id` columns on `intelligence_
 | `PENDING` | Intelligence delivery created, not yet dispatched |
 | `EXECUTING` | Dispatch in progress (webhook call active) |
 | `DELIVERED` | Successfully delivered to Receiver Adaptor |
-| `FAILED` | Receiver refused it (4xx, not retried), retries were used up (5xx / no answer), or it was abandoned mid-delivery and closed by the stale-delivery sweep |
+| `FAILED` | Receiver refused it (3xx or 4xx, not retried), retries were used up (5xx / no answer), or it was abandoned mid-delivery and closed by the stale-delivery sweep |
 | `CANCELLED` | Manually cancelled via API |
 
 ### ActionType
@@ -384,6 +384,8 @@ A **FHIR R4 Endpoint** resource describing the adaptor's identity, connection ty
 | `timeoutMs` | Integer | No | Per-adaptor read timeout override (ms). Falls back to `cce.intelligence.webhook.read-timeout-ms`. |
 | `retryOverride.maxAttempts` | Integer | No | Per-adaptor retry attempts override. Falls back to `cce.intelligence.webhook.retry-attempts`. |
 | `retryOverride.intervalMs` | Integer | No | Per-adaptor retry interval override (ms). Falls back to `cce.intelligence.webhook.retry-interval-ms`. |
+
+> **Retry overrides and the stale limit:** One delivery can take up to `maxAttempts × (connect + read timeout) + (maxAttempts − 1) × intervalMs`. Keep this well below `cce.intelligence.delivery.stale-after-minutes`. If it runs longer, the stale-delivery sweep closes it as abandoned while it is still running, and its real answer is only logged. The service logs a warning when an adaptor is saved with such an override. It still saves the adaptor.
 | `customHeaders` | Map | No | Additional HTTP headers injected into every webhook request to this adaptor. |
 
 > **Platform headers (always sent):** In addition to `config.customHeaders` and `config.authHeader`, the `WebhookDeliveryClient` always injects these platform headers on every webhook POST:
@@ -454,7 +456,7 @@ Written when the delivery reaches `DELIVERED` or `FAILED`.
 |---|---|
 | `success` | `true` for `DELIVERED` |
 | `httpStatus` | The receiver's last HTTP status; `0` when there was no answer (timeout, connection refused) or the delivery was never sent |
-| `attempts` | Calls made (also in `attempt_count`) |
+| `attempts` | Calls made (also in `attempt_count`). Left out when `abandoned` is `true`: the service does not know how many calls were made before it stopped |
 | `errorMessage` | Failures only: the receiver's answer, or the transport error |
 | `abandoned` | `true` when the stale-delivery sweep closed a delivery left `PENDING`/`EXECUTING` (see `cce.intelligence.delivery.*`) |
 
@@ -480,7 +482,7 @@ Content varies by event type:
 | `cce.intelligence.webhook.retry-attempts` | `int` | `3` | Calls per delivery in total (at least 1). Only 5xx, 408, 429 and no-answer are retried; any other 4xx fails at once |
 | `cce.intelligence.webhook.retry-interval-ms` | `long` | `2000` | Delay between retries |
 | `cce.intelligence.delivery.stale-sweep-enabled` | `boolean` | `true` | Periodically close deliveries abandoned mid-delivery |
-| `cce.intelligence.delivery.stale-after-minutes` | `int` | `30` | A delivery `PENDING`/`EXECUTING` longer than this is marked `FAILED` (`abandoned: true`), not resent. Keep well above `retry-attempts × (connect + read timeout + retry interval)` |
+| `cce.intelligence.delivery.stale-after-minutes` | `int` | `30` | A delivery `PENDING`/`EXECUTING` longer than this is marked `FAILED` (`abandoned: true`), not resent. Keep well above `retry-attempts × (connect + read timeout + retry interval)`, and above the same for any adaptor's `retryOverride` |
 | `cce.intelligence.delivery.stale-sweep-interval-ms` | `long` | `300000` | Pause between sweeps |
 | `cce.intelligence.delivery.stale-sweep-batch-size` | `int` | `500` | Most deliveries closed per sweep |
 

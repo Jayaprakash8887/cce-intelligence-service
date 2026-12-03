@@ -35,7 +35,10 @@ public interface IntelligenceDeliveryRepository extends JpaRepository<Intelligen
     List<IntelligenceDelivery> findByStatusInAndUpdatedAtBeforeOrderByUpdatedAtAsc(
             Collection<IntelligenceDeliveryStatus> statuses, OffsetDateTime cutoff, Pageable pageable);
 
-    /** Loads a delivery and locks its row until the transaction ends (concurrent sweeps on several replicas). */
+    /**
+     * Loads a delivery and locks its row until the transaction ends. The stale sweep (on several
+     * replicas) and the dispatcher recording an outcome use it, so they never overwrite each other.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from IntelligenceDelivery d where d.id = :id")
     Optional<IntelligenceDelivery> findByIdForUpdate(@Param("id") UUID id);

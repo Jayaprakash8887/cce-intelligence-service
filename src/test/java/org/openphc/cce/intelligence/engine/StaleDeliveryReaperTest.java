@@ -61,7 +61,6 @@ class StaleDeliveryReaperTest {
     void closesAbandoned() {
         IntelligenceDelivery pending = delivery(IntelligenceDeliveryStatus.PENDING, NOW.minusMonths(6));
         IntelligenceDelivery executing = delivery(IntelligenceDeliveryStatus.EXECUTING, NOW.minusHours(2));
-        executing.setAttemptCount(2);
         candidates(pending, executing);
 
         assertThat(reaper.reapStale(NOW)).isEqualTo(2);
@@ -71,9 +70,9 @@ class StaleDeliveryReaperTest {
             assertThat(d.getDeliveryResult().get("success").asBoolean()).isFalse();
             assertThat(d.getDeliveryResult().get("abandoned").asBoolean()).isTrue();
             assertThat(d.getDeliveryResult().get("errorMessage").asString()).startsWith("Abandoned");
+            assertThat(d.getDeliveryResult().has("attempts")).as("calls made are unknown").isFalse();
             verify(auditService).logEvent(eq(d.getId()), eq("FAILED"), any());
         }
-        assertThat(executing.getDeliveryResult().get("attempts").asInt()).isEqualTo(2);
         verify(repository).findByStatusInAndUpdatedAtBeforeOrderByUpdatedAtAsc(
                 eq(StaleDeliveryReaper.UNFINISHED), eq(NOW.minusMinutes(30)), any(Pageable.class));
     }
