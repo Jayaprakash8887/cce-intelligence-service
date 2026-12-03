@@ -10,15 +10,18 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.reactive.ClientHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.netty.http.client.HttpClientRequest;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.UUID;
 
@@ -36,7 +39,7 @@ public class WebhookDeliveryClient {
 
     /**
      * Delivers a FHIR payload to the webhook endpoint with a bounded retry.
-     * Supports per-adaptor overrides for timeout and retries.
+     * Supports per-adaptor overrides for the read timeout ({@code timeoutMs}) and retries.
      * Computes HMAC-SHA256 signature if webhookSecret is configured.
      *
      * <p>Retry policy: a transient failure — HTTP 5xx, 408, 429, or no answer at all (timeout, connection
@@ -61,7 +64,8 @@ public class WebhookDeliveryClient {
                         .uri(endpointUrl)
                         .header(HttpHeaders.CONTENT_TYPE, "application/fhir+json")
                         .header("X-CCE-Intelligence-Delivery-Id", deliveryId.toString())
-                        .header("X-CCE-Intelligence-Event-Id", intelligenceEventId.toString());
+                        .header("X-CCE-Intelligence-Event-Id", intelligenceEventId.toString())
+                        .httpRequest(httpRequest -> applyReadTimeout(httpRequest, policy.readTimeout()));
 
                 // HMAC-SHA256 signature if webhookSecret configured
                 if (adaptorConfig != null && adaptorConfig.has("webhookSecret")
@@ -135,6 +139,16 @@ public class WebhookDeliveryClient {
 
         // Unreachable: the loop runs at least once and every last attempt returns.
         return stopTimer(timerSample, adaptorName, WebhookResult.failure(0, "Max attempts exceeded", maxAttempts));
+    }
+
+    /**
+     * Waits at most {@code readTimeout} for the receiver's answer on this request: the adaptor's
+     * {@code timeoutMs}, or the global read timeout. A call past it counts as "no answer" and is retried.
+     */
+    private static void applyReadTimeout(ClientHttpRequest httpRequest, Duration readTimeout) {
+        if (httpRequest.getNativeRequest() instanceof HttpClientRequest nettyRequest) {
+            nettyRequest.responseTimeout(readTimeout);
+        }
     }
 
     /** Whether an HTTP answer may succeed on a later attempt: 5xx, 408 Request Timeout, 429 Too Many Requests. */

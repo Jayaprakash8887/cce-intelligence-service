@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 import java.time.Duration;
 
 /**
- * Warns when an adaptor's {@code retryOverride} lets one delivery run past the stale limit.
+ * Warns when an adaptor's {@code retryOverride} or {@code timeoutMs} lets one delivery run past the stale limit.
  *
  * <p>Such a delivery is closed as abandoned by the stale sweep while it is still running. Its real
  * answer then arrives too late and is only logged. The adaptor is still saved: this is a warning.
@@ -28,13 +28,13 @@ public class RetryOverrideCheck {
             outlives = outlivesStaleLimit(config);
         } catch (RuntimeException e) {
             // A malformed override must not block saving the adaptor: this is only a warning.
-            log.warn("Adaptor '{}': could not read retryOverride: {}", adaptorName, e.getMessage());
+            log.warn("Adaptor '{}': could not read retryOverride or timeoutMs: {}", adaptorName, e.getMessage());
             return;
         }
         if (outlives) {
-            log.warn("Adaptor '{}': retryOverride lets one delivery take up to {}, longer than"
+            log.warn("Adaptor '{}': retryOverride and timeoutMs let one delivery take up to {}, longer than"
                             + " cce.intelligence.delivery.stale-after-minutes ({} min). Such a delivery is closed as"
-                            + " abandoned before its answer arrives. Lower maxAttempts or intervalMs.",
+                            + " abandoned before its answer arrives. Lower maxAttempts, intervalMs or timeoutMs.",
                     adaptorName, longestDispatch(config), properties.getDelivery().getStaleAfterMinutes());
         }
     }

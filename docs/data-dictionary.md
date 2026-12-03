@@ -381,11 +381,11 @@ A **FHIR R4 Endpoint** resource describing the adaptor's identity, connection ty
 | `authHeader` | String | No | HTTP header name for authentication (e.g., `X-API-Key`, `Authorization`). |
 | `authValue` | String | No | Authentication credential value. **Encrypted at rest; masked in API responses.** |
 | `webhookSecret` | String | No | Shared secret for HMAC-SHA256 request signing. When present, `WebhookDeliveryClient` computes signature and sends as `X-CCE-Signature-256` header. |
-| `timeoutMs` | Integer | No | Per-adaptor read timeout override (ms). Falls back to `cce.intelligence.webhook.read-timeout-ms`. |
+| `timeoutMs` | Integer | No | Per-adaptor read timeout override (ms): how long each call waits for the receiver's answer. A call past it counts as "no answer" and is retried. Falls back to `cce.intelligence.webhook.read-timeout-ms` when missing or 0 or less. |
 | `retryOverride.maxAttempts` | Integer | No | Per-adaptor retry attempts override. Falls back to `cce.intelligence.webhook.retry-attempts`. |
 | `retryOverride.intervalMs` | Integer | No | Per-adaptor retry interval override (ms). Falls back to `cce.intelligence.webhook.retry-interval-ms`. |
 
-> **Retry overrides and the stale limit:** One delivery can take up to `maxAttempts × (connect + read timeout) + (maxAttempts − 1) × intervalMs`. Keep this well below `cce.intelligence.delivery.stale-after-minutes`. If it runs longer, the stale-delivery sweep closes it as abandoned while it is still running, and its real answer is only logged. The service logs a warning when an adaptor is saved with such an override. It still saves the adaptor.
+> **Retry overrides and the stale limit:** One delivery can take up to `maxAttempts × (connect + read timeout) + (maxAttempts − 1) × intervalMs`. The read timeout here is the adaptor's `timeoutMs`, if set. Keep this well below `cce.intelligence.delivery.stale-after-minutes`. If it runs longer, the stale-delivery sweep closes it as abandoned while it is still running, and its real answer is only logged. The service logs a warning when an adaptor is saved with such an override. It still saves the adaptor.
 | `customHeaders` | Map | No | Additional HTTP headers injected into every webhook request to this adaptor. |
 
 > **Platform headers (always sent):** In addition to `config.customHeaders` and `config.authHeader`, the `WebhookDeliveryClient` always injects these platform headers on every webhook POST:
@@ -482,7 +482,7 @@ Content varies by event type:
 | `cce.intelligence.webhook.retry-attempts` | `int` | `3` | Calls per delivery in total (at least 1). Only 5xx, 408, 429 and no-answer are retried; any other 4xx fails at once |
 | `cce.intelligence.webhook.retry-interval-ms` | `long` | `2000` | Delay between retries |
 | `cce.intelligence.delivery.stale-sweep-enabled` | `boolean` | `true` | Periodically close deliveries abandoned mid-delivery |
-| `cce.intelligence.delivery.stale-after-minutes` | `int` | `30` | A delivery `PENDING`/`EXECUTING` longer than this is marked `FAILED` (`abandoned: true`), not resent. Keep well above `retry-attempts × (connect + read timeout + retry interval)`, and above the same for any adaptor's `retryOverride` |
+| `cce.intelligence.delivery.stale-after-minutes` | `int` | `30` | A delivery `PENDING`/`EXECUTING` longer than this is marked `FAILED` (`abandoned: true`), not resent. Keep well above `retry-attempts × (connect + read timeout + retry interval)`, and above the same for any adaptor's `retryOverride` and `timeoutMs` |
 | `cce.intelligence.delivery.stale-sweep-interval-ms` | `long` | `300000` | Pause between sweeps |
 | `cce.intelligence.delivery.stale-sweep-batch-size` | `int` | `500` | Most deliveries closed per sweep |
 

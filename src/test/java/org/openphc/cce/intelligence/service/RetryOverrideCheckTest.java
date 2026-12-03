@@ -45,4 +45,11 @@ class RetryOverrideCheckTest {
     void malformedOverrideDoesNotThrow() {
         check.warnIfOutlivesStaleLimit("a", MAPPER.readTree("{\"retryOverride\":{\"maxAttempts\":{\"x\":1}}}"));
     }
+
+    @Test
+    @DisplayName("a long per-adaptor timeoutMs counts too")
+    void longTimeoutOutlivesLimit() {
+        // 3 calls x (5 s connect + 11 min read), plus 2 x 2 s pauses: over 33 min.
+        assertThat(check.outlivesStaleLimit(MAPPER.readTree("{\"timeoutMs\":660000}"))).isTrue();
+    }
 }
